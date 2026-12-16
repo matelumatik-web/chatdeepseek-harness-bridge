@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ChatDeepSeek bridge",
+    "description": "Delivers a request from a chat.deepseek.com conversation to one preselected existing Harness Session. In Chrome, open a chat on chat.deepseek.com and press the «→ Harness» button added by the companion extension, review the text and send it. The request joins that same Session without creating a new one; its settings, title and history are left unchanged. The plugin adds a local-only endpoint that requires the shared token configured here; the extension must use the same token and endpoint address. Turning the plugin off removes the endpoint; the Session and its history remain."
+  }
+}

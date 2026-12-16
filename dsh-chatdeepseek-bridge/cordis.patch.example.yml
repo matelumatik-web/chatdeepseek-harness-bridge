@@ -1,0 +1,12 @@
+# Copy to cordis.patch.yml, replace the placeholder with a random 64-char hex token
+# (openssl rand -hex 32), and keep the extension's stored token equal to it.
+- insert:
+    - id: chatdeepseek-bridge
+      name: '@local/dsh-chatdeepseek-bridge'
+      config:
+        token: '<64 random hex characters>'
+        sessionId: '<REPLACE_WITH_EXISTING_SESSION_ID>'
+        maxBodyBytes: 1000000
+        allowedOrigins:
+          - 'chrome-extension://<REPLACE_WITH_EXTENSION_ID>'
+        port: 52723

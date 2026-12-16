@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "ChatDeepSeek → DeepSeek Harness",
+  "version": "1.8.0",
+  "description": "Добавляет кнопку «→ Harness» на chat.deepseek.com: передаёт последний запрос, ответ DeepSeek или весь диалог в выбранную сессию DeepSeek Harness.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://chat.deepseek.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_title": "ChatDeepSeek → DeepSeek Harness"
+  }
+}

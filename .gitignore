@@ -1,0 +1,7 @@
+node_modules/
+.DS_Store
+*.log
+coverage/
+
+# Contains the live shared secret. The committed template is cordis.patch.example.yml.
+dsh-chatdeepseek-bridge/cordis.patch.yml

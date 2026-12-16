@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ChatDeepSeek → DeepSeek Harness</title>
+  <style>
+    :root { color-scheme: light dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+    body { max-width: 620px; margin: 40px auto; padding: 0 20px; line-height: 1.45; }
+    h1 { font-size: 22px; }
+    label { display: block; margin-top: 16px; font-weight: 600; }
+    input { width: 100%; margin-top: 6px; padding: 8px 10px; font-size: 14px; border: 1px solid #8a8f98; border-radius: 8px; background: transparent; color: inherit; box-sizing: border-box; }
+    .row { display: flex; gap: 10px; margin-top: 18px; }
+    button { font-size: 14px; padding: 8px 14px; border-radius: 8px; border: 1px solid #8a8f98; background: transparent; color: inherit; cursor: pointer; }
+    button.primary { background: #4d6bfe; border-color: #4d6bfe; color: #fff; font-weight: 600; }
+    #status { white-space: pre-wrap; margin-top: 18px; padding: 10px 12px; border-radius: 8px; background: rgba(127, 127, 127, .12); min-height: 20px; }
+    #status.ok { color: #0b6b35; }
+    #status.error { color: #a3251b; }
+    .hint { font-size: 13px; opacity: .72; }
+    code { font-size: 12px; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <h1>ChatDeepSeek → DeepSeek Harness</h1>
+  <p class="hint">Расширение добавляет кнопку «→ Harness» на chat.deepseek.com. Открывайте настройки из панели расширения.</p>
+
+  <label for="endpoint">Адрес Harness</label>
+  <input id="endpoint" type="url" spellcheck="false" autocomplete="off">
+  <p class="hint">Разрешён только http://127.0.0.1:&lt;порт&gt; или http://localhost:&lt;порт&gt;.</p>
+
+  <label for="token">Общий токен</label>
+  <input id="token" type="password" spellcheck="false" autocomplete="off">
+
+  <p class="hint">Токен хранится только в chrome.storage.local и должен совпадать с <code>token</code> в <code>cordis.patch.yml</code> плагина «Мост ChatDeepSeek». Минимум 64 hex-символа.</p>
+
+  <div class="row">
+    <button id="save" class="primary" type="button">Сохранить</button>
+    <button id="test" type="button">Сохранить и проверить</button>
+    <button id="defaults" type="button">Значения по умолчанию</button>
+  </div>
+
+  <div id="status" role="status" aria-live="polite"></div>
+
+  <script type="module" src="options.js"></script>
+</body>
+</html>
