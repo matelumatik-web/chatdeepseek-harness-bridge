@@ -1,7 +1,7 @@
 # Установка ChatDeepSeek → DeepSeek Harness (macOS)
 
 В архиве — DSH-плагин `@local/dsh-chatdeepseek-bridge` 1.4.0 и Chrome-расширение
-«ChatDeepSeek → DeepSeek Harness» 1.9.0. Плагин поднимает loopback-HTTP endpoint
+«ChatDeepSeek → DeepSeek Harness» 1.9.1. Плагин поднимает loopback-HTTP endpoint
 `127.0.0.1:52723`, расширение передаёт через него текст в заранее выбранную
 существующую сессию DSH. Новая сессия не создаётся.
 
@@ -20,7 +20,9 @@
 ## Требования
 
 - macOS и Google Chrome;
-- `node` и `dsh` в `PATH` — `install.sh` проверяет их до любых изменений;
+- Node.js `^22.19.0` или `>=24`;
+- DeepSeek Harness `>=0.3.0-rc.1` и команда `dsh` в `PATH` — `install.sh`
+  проверяет `node` и `dsh` до любых изменений;
 - инициализированный профиль DSH (обычно `desktop`); для штатного
   `dsh plugin add` также нужен `pnpm` в `PATH`, поскольку CLI передаёт команду ему;
 - уже существующая неархивная сессия DSH, в которую будут приходить запросы.
