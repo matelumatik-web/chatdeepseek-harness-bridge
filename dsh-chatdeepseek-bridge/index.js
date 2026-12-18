@@ -23,7 +23,7 @@ export const name = 'chatdeepseek-bridge'
 /** Services this plugin needs in the composed profile. */
 export const inject = ['sessionController', 'workspaceRegistry']
 
-export const VERSION = '1.3.0'
+export const VERSION = '1.4.0'
 const BASE = '/chatdeepseek-bridge'
 const AGENT_APP_NAME = 'DeepSeek Harness'
 const AGENT_BUNDLE_ID = 'com.deepseek.dsh'
@@ -301,6 +301,16 @@ export function createBridge(rawConfig, deps = {}) {
     return { status: ready ? 200 : 503, body }
   }
 
+  function logHandoff(clientRequestId, result, reason) {
+    logger?.info?.('chatdeepseek-bridge: handoff', {
+      ts: new Date().toISOString(),
+      clientRequestId,
+      sessionId: config.sessionId,
+      result,
+      reason,
+    })
+  }
+
   async function performHandoff(text, target, clientRequestId) {
     try {
       await sessionController.prompt({
@@ -331,78 +341,102 @@ export function createBridge(rawConfig, deps = {}) {
   }
 
   async function handoff(req, res, origin) {
-    const payload = await readJson(req)
-    const text = typeof payload.text === 'string' ? payload.text.trim() : ''
-    if (!text) throw bad(400, 'empty-text', 'Получен пустой текст обсуждения.')
-
-    const clientRequestId = normalizeClientRequestId(payload.clientRequestId)
-    if (clientRequestId === null) {
-      throw bad(400, 'invalid-client-request-id', 'clientRequestId должен быть UUID из расширения.')
+    let clientRequestId = null
+    let auditLogged = false
+    const audit = (result, reason) => {
+      if (auditLogged) return
+      auditLogged = true
+      logHandoff(clientRequestId, result, reason)
     }
-    const fingerprint = authFingerprint(text)
 
-    pruneIdempotency()
-    let entry = idempotency.get(clientRequestId)
-    if (entry !== undefined) {
-      if (entry.fingerprint !== fingerprint) {
-        throw bad(409, 'client-request-id-conflict', 'clientRequestId уже использован для другого текста.', { clientRequestId })
+    try {
+      const payload = await readJson(req)
+      clientRequestId = normalizeClientRequestId(payload.clientRequestId)
+      const text = typeof payload.text === 'string' ? payload.text.trim() : ''
+      if (!text) throw bad(400, 'empty-text', 'Получен пустой текст обсуждения.')
+      if (clientRequestId === null) {
+        throw bad(400, 'invalid-client-request-id', 'clientRequestId должен быть UUID из расширения.')
       }
-    } else {
-      if (idempotency.size >= IDEMPOTENCY_MAX_ENTRIES) {
-        for (const [id, candidate] of idempotency) {
-          if (candidate.state === 'accepted') {
-            idempotency.delete(id)
-            break
+      const fingerprint = authFingerprint(text)
+
+      pruneIdempotency()
+      let entry = idempotency.get(clientRequestId)
+      let duplicate = false
+      if (entry !== undefined) {
+        duplicate = true
+        if (entry.fingerprint !== fingerprint) {
+          throw bad(409, 'client-request-id-conflict', 'clientRequestId уже использован для другого текста.', { clientRequestId })
+        }
+      } else {
+        if (idempotency.size >= IDEMPOTENCY_MAX_ENTRIES) {
+          for (const [id, candidate] of idempotency) {
+            if (candidate.state === 'accepted') {
+              idempotency.delete(id)
+              break
+            }
           }
         }
+        entry = {
+          fingerprint,
+          state: 'pending',
+          expiresAt: null,
+          promise: null,
+        }
+        idempotency.set(clientRequestId, entry)
+        const work = (async () => {
+          let target
+          try {
+            target = await findTargetSession()
+          } catch (error) {
+            throw bad(502, 'session-list-failed', `Не удалось проверить целевую сессию: ${describeError(error)}`, { clientRequestId })
+          }
+          if (target === null) {
+            throw bad(
+              409,
+              'target-session-not-found',
+              `Целевая сессия не найдена: ${config.sessionId}. Проверьте config.sessionId в настройках плагина.`,
+              { sessionId: config.sessionId, clientRequestId },
+            )
+          }
+          if (isArchivedSession()) {
+            throw bad(
+              409,
+              'target-session-archived',
+              `Целевая сессия в архиве: ${config.sessionId}. Верните её из архива или укажите другую в config.sessionId.`,
+              { sessionId: config.sessionId, clientRequestId },
+            )
+          }
+          return performHandoff(text, target, clientRequestId)
+        })()
+        entry.promise = work.then(
+          (result) => {
+            entry.state = 'accepted'
+            entry.expiresAt = Date.now() + IDEMPOTENCY_TTL_MS
+            return result
+          },
+          (error) => {
+            if (idempotency.get(clientRequestId) === entry) idempotency.delete(clientRequestId)
+            throw error
+          },
+        )
       }
-      entry = {
-        fingerprint,
-        state: 'pending',
-        expiresAt: null,
-        promise: null,
-      }
-      idempotency.set(clientRequestId, entry)
-      const work = (async () => {
-        let target
-        try {
-          target = await findTargetSession()
-        } catch (error) {
-          throw bad(502, 'session-list-failed', `Не удалось проверить целевую сессию: ${describeError(error)}`, { clientRequestId })
-        }
-        if (target === null) {
-          throw bad(
-            409,
-            'target-session-not-found',
-            `Целевая сессия не найдена: ${config.sessionId}. Проверьте config.sessionId в настройках плагина.`,
-            { sessionId: config.sessionId, clientRequestId },
-          )
-        }
-        if (isArchivedSession()) {
-          throw bad(
-            409,
-            'target-session-archived',
-            `Целевая сессия в архиве: ${config.sessionId}. Верните её из архива или укажите другую в config.sessionId.`,
-            { sessionId: config.sessionId, clientRequestId },
-          )
-        }
-        return performHandoff(text, target, clientRequestId)
-      })()
-      entry.promise = work.then(
-        (result) => {
-          entry.state = 'accepted'
-          entry.expiresAt = Date.now() + IDEMPOTENCY_TTL_MS
-          return result
-        },
-        (error) => {
-          if (idempotency.get(clientRequestId) === entry) idempotency.delete(clientRequestId)
-          throw error
-        },
-      )
-    }
 
-    const result = await entry.promise
-    send(res, result.status, result.body, origin)
+      let result
+      try {
+        result = await entry.promise
+      } catch (error) {
+        audit('rejected', typeof error?.code === 'string' ? error.code : 'internal-error')
+        throw error
+      }
+      audit(
+        duplicate ? 'duplicate' : 'accepted',
+        duplicate ? 'already-accepted' : 'queued',
+      )
+      send(res, result.status, result.body, origin)
+    } catch (error) {
+      audit('rejected', typeof error?.code === 'string' ? error.code : 'internal-error')
+      throw error
+    }
   }
 
   async function activate(req, res, origin) {

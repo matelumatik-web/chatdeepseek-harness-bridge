@@ -41,6 +41,16 @@ same id can be retried, while an accepted id returns the same response. Entries 
 not persisted and expire by TTL. `GET /status?clientRequestId=…` is the safe way to
 resolve an unknown delivery.
 
+## Handoff audit log
+
+Every request that reaches `/handoff` (after Origin, Host and token checks) emits one
+structured `ctx.logger.info` record: `ts` (ISO-8601 UTC), `clientRequestId` (normalized
+UUID or `null`), `sessionId`, `result` (`accepted` | `duplicate` | `rejected`) and
+`reason` (`queued`, `already-accepted`, or an error code such as `empty-text` or
+`prompt-failed`). The prompt text and token are never included. The record goes to the
+normal DSH logger; there is no separate tamper-evident audit store, and source URL/client
+IP are not part of the agreed fields.
+
 ## Settings (`cordis.patch.yml` of this bundle)
 
 | Key | Default | Meaning |
@@ -77,4 +87,6 @@ allowlist. It never answers with `Access-Control-Allow-Origin: *`.
 
 From the repository root run `./scripts/test.sh` (or `npm test` when Node is in
 PATH). The suite starts real loopback servers for the HTTP cases and uses jsdom
-fixtures for Shadow DOM, `isTrusted` and `.ds-message` extraction.
+fixtures for Shadow DOM, `isTrusted`, `.ds-message` / `.ds-virtual-list` extraction
+and the audit log; HTML fixtures live in `../scripts/html-fixtures/`. The suite has
+27 passing tests on the frozen 1.4.0 / 1.9.0 slice.

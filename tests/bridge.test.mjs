@@ -77,14 +77,23 @@ async function startBridge(t, options = {}) {
     },
     workspaceRegistry: { archivedSessionIds: options.archived ?? [] },
     logger: {
-      info: message => logs.info.push(message),
-      warn: message => logs.warn.push(message),
+      info: (...args) => logs.info.push(args),
+      warn: (...args) => logs.warn.push(args),
     },
     activateWindow: async () => {},
   })
   await bridge.start()
   t.after(async () => { await bridge.stop() })
   return { bridge, config, prompts, listCalls, logs, request: requestOptions => request(bridge, requestOptions) }
+}
+
+function handoffAudit(f) {
+  const records = f.logs.info
+    .filter(args => args[0] === 'chatdeepseek-bridge: handoff')
+    .map(args => args[1])
+  assert.ok(records.every(record => record && typeof record === 'object'),
+    'every handoff info call must carry a structured record')
+  return records
 }
 
 test('normalizeConfig validates token, port, body limit and allowed origins', () => {
@@ -410,4 +419,63 @@ test('unknown routes are 404 and activate is token-protected', async (t) => {
   })
   assert.equal(activated.status, 200)
   assert.equal(activated.body.activated, true)
+})
+
+test('handoff info audit covers accepted, duplicate and rejected results without text or token', async (t) => {
+  const f = await startBridge(t)
+  const headers = { 'x-dsh-bridge-token': f.config.token }
+  const requestId = randomUUID()
+  const emptyTextId = randomUUID()
+  const secretText = 'CONFIDENTIAL-HANDOFF-TEXT 9f3c'
+  const body = { text: secretText, clientRequestId: requestId }
+  const post = body => f.request({
+    method: 'POST', path: '/chatdeepseek-bridge/handoff', headers, body,
+  })
+
+  assert.equal((await post(body)).status, 200)
+  assert.equal((await post(body)).status, 200)
+  assert.equal((await post({ ...body, text: secretText + ' changed' })).status, 409)
+  assert.equal((await post({ text: '   ', clientRequestId: emptyTextId })).status, 400)
+  assert.equal((await post({ text: 'x', clientRequestId: secretText })).status, 400)
+
+  const records = handoffAudit(f)
+  assert.deepEqual(records.map(({ result, reason }) => ({ result, reason })), [
+    { result: 'accepted', reason: 'queued' },
+    { result: 'duplicate', reason: 'already-accepted' },
+    { result: 'rejected', reason: 'client-request-id-conflict' },
+    { result: 'rejected', reason: 'empty-text' },
+    { result: 'rejected', reason: 'invalid-client-request-id' },
+  ])
+  assert.deepEqual(records.map(record => record.clientRequestId), [requestId, requestId, requestId, emptyTextId, null])
+  for (const record of records) {
+    assert.deepEqual(Object.keys(record).sort(), ['clientRequestId', 'reason', 'result', 'sessionId', 'ts'])
+    assert.match(record.ts, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+    assert.equal(record.sessionId, SESSION_ID)
+  }
+  assert.equal(f.prompts.length, 1, 'rejected and duplicate calls must not prompt again')
+
+  const serialized = JSON.stringify(f.logs.info)
+  assert.equal(serialized.includes(secretText), false, 'audit must not contain handoff text')
+  assert.equal(serialized.includes(f.config.token), false, 'audit must not contain the bridge token')
+})
+
+test('handoff info audit records a prompt failure as rejected without text or token', async (t) => {
+  const f = await startBridge(t, {
+    prompt: async () => { throw new Error('provider unavailable') },
+  })
+  const secretText = 'ANOTHER-PRIVATE-HANDOFF-TEXT'
+  const response = await f.request({
+    method: 'POST',
+    path: '/chatdeepseek-bridge/handoff',
+    headers: { 'x-dsh-bridge-token': f.config.token },
+    body: { text: secretText, clientRequestId: randomUUID() },
+  })
+
+  assert.equal(response.status, 502)
+  const [record] = handoffAudit(f)
+  assert.equal(record.result, 'rejected')
+  assert.equal(record.reason, 'prompt-failed')
+  assert.equal(record.sessionId, SESSION_ID)
+  assert.equal(JSON.stringify(f.logs.info).includes(secretText), false)
+  assert.equal(JSON.stringify(f.logs.info).includes(f.config.token), false)
 })

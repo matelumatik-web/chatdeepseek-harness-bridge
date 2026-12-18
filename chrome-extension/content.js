@@ -670,4 +670,13 @@
   window.addEventListener('keydown', event => {
     if (event.isTrusted === true && event.key === 'Escape' && !panel.hidden) closePanel()
   }, true)
+
+  // Test-only access to the pure DOM readers. Content scripts run in an isolated
+  // world, and production never sets this flag.
+  if (globalThis.__DSH_CHAT_BRIDGE_TEST__ === true) {
+    Object.defineProperty(globalThis, '__dshChatBridgeTest', {
+      configurable: true,
+      value: Object.freeze({ collectLastTexts, buildTranscript, collectWholeConversation }),
+    })
+  }
 })()

@@ -6,7 +6,7 @@
 
 **Статус документа.** Это описание системы, подготовленное по исходникам и наблюдаемому состоянию стенда, а не заключение независимого аудитора. Динамические проверки ниже были только читающими (GET/OPTIONS); `handoff` и `activate` в этом проходе не вызывались.
 
-> **Исторический срез.** Отчёт описывает состояние до доработки 2026-12-16 (плагин 1.2.0 / расширение 1.7.0). Актуальные меры и проверки — в [README.md](README.md). Шаги 1–8 плана реализованы в 1.3.0 / 1.8.0 (R-01…R-04, R-06…R-08, R-10, R-11); R-05 (устойчивость DOM-эвристик) и R-09 (аудиторский журнал) отдельно не закрывались, для R-05 добавлены только базовые фикстуры.
+> **Исторический срез.** Основной текст ниже описывает состояние до доработки 2026-12-16 (плагин 1.2.0 / расширение 1.7.0) и сохранён как история аудита. Актуальный итог после P1–P3, R-05, R-09, live handoff и заморозки macOS — в разделе [«После P1–P3»](#после-p1p3) ниже; текущие версии — 1.4.0 / 1.9.0.
 
 | Параметр среза | Значение |
 | --- | --- |
@@ -21,6 +21,114 @@
 | Контроль версий | `.git` отсутствует; `scripts/` пуст; автоматических тестов в каталоге нет |
 
 > **Секреты.** Действующее значение общего токена в этом отчёте намеренно не приводится. В исходниках он находится в `chrome-extension/config.js:3` и `dsh-chatdeepseek-bridge/cordis.patch.yml:5`; оба файла имеют права `0600`, но сам токен хранится открытым текстом.
+
+---
+
+## После P1–P3
+
+**Заморозка macOS — 2026-12-18 08:47 MSK.** Основной текст ниже сохранён как
+исторический аудит среза 1.2.0 / 1.7.0. Ниже — фактическое итоговое состояние.
+
+| Параметр | Значение |
+| --- | --- |
+| DSH host-плагин | `@local/dsh-chatdeepseek-bridge` **1.4.0** |
+| Chrome-расширение | «ChatDeepSeek → DeepSeek Harness» **1.9.0**, Manifest V3 |
+| ID расширения | `<EXTENSION_ID>` (закреплён `manifest.key`) |
+| Тесты | `./scripts/test.sh` → **27/27**, fail 0 |
+| Рабочая цель моста | `<REPLACE_WITH_EXISTING_SESSION_ID>` (возвращена) |
+| Baseline | тег `v1.4.0-macos-final`; worktree чистый; полный commit SHA — в git |
+
+**Что изменилось после исходного аудита**
+
+- **P1–P3:** токен ротирован (64 hex) и убран из `config.js`; exact-Origin
+  allowlist, проверка `Host`, закрытый Shadow Root, `isTrusted`/`composedPath`,
+  10-минутная идемпотентность `clientRequestId`, честный `503`/`ready:false`,
+  `listenError`, валидация конфига и loopback-only endpoint. Тесты и README
+  синхронизированы с кодом.
+- **R-05:** добавлены `scripts/html-fixtures/` и тесты по ним для
+  `collectLastTexts` (последний запрос и ответ), `buildTranscript` (роли,
+  форматирование), `collectWholeConversation` (две подгружаемые страницы,
+  хронология, возврат прокрутки, 15 проходов) и выделения. В README описан
+  раздел «Ограничения чтения»: CSS-эвристики, лимит 15 проходов, неполнота
+  «всего диалога» при смене вёрстки и отсутствие автопроверки полноты.
+- **R-09:** на каждый дошедший до `/handoff` запрос `index.js` пишет один
+  структурированный `ctx.logger.info` с `ts` (ISO-8601 UTC), `clientRequestId`
+  (UUID или `null`), `sessionId`, `result` и `reason`. `result` —
+  `accepted` | `duplicate` | `rejected`; для успеха `reason: queued`, для повтора
+  `already-accepted`, для отказа — код ошибки. Текст и токен не попадают в запись.
+- **Стабильный ID:** добавлен `manifest.key` (base64 DER SPKI публичного RSA-ключа);
+  Chrome после перезагрузки дал новый ID и отключил старую path-derived запись.
+  Старая запись `<EXTENSION_ID>` удалена, `allowedOrigins` в
+  `cordis.patch.yml` и `cordis.patch.example.yml` обновлён на новый ID; старый
+  Origin → 403, новый → 200 с точным `Access-Control-Allow-Origin`. Для нового ID
+  заново сохранён общий токен в `chrome.storage.local`; страница настроек
+  подтвердила связь с плагином 1.4.0, панель на chat.deepseek.com — готова.
+- **Live handoff 2026-12-18:** в отдельной сессии «Проверка моста ChatDeepSeek →
+  Harness» (`<REPLACE_WITH_EXISTING_SESSION_ID>`) после временного
+  переключения `sessionId` и перезагрузки плагина 1.4.0 `POST /handoff` с
+  `clientRequestId=e0b13110-a19f-4a01-89c6-47302f211219` вернул 200. Durable-очередь
+  `inbox.queues['next-turn']` содержала ровно один элемент с этим `rpcId`; повтор того
+  же тела с тем же ID вернул тот же 200 и не изменил очередь; `status` показал
+  `delivery.state:"accepted"`. После `sleep 120` элемент был снят и выполнен один раз:
+  в логе сессии ровно один `agent/inbox/spliced` и один `user/message` с этим
+  `rpcId`, ответ `bridge-live-final-queue-ok`. `sessionId` возвращён на рабочую
+  сессию, `/status` → 200, `ready:true`, плагин 1.4.0.
+
+### Статусы R-пунктов на 2026-12-18
+
+| ID | Статус | Основание / граница |
+| --- | --- | --- |
+| R-01 | Закрыт с принятым остаточным риском | Токена в `config.js` нет; 64 hex; владение профилем/бэкапом по-прежнему даёт доступ (локальная модель). |
+| R-02 | Закрыт | Exact Origin allowlist, `Host`, preflight только на известные маршруты, нет `*`. |
+| R-03 | Закрыт | Закрытый Shadow Root, `isTrusted`, `composedPath`; защита не абсолютна против других расширений. |
+| R-04 | Закрыт с ограничением | Последовательная и параллельная дедупликация; карта in-memory, TTL 10 минут, после перезапуска теряется. |
+| R-05 | Частично; остаточный риск принят | Фикстуры, тесты и документированные ограничения; чтение остаётся CSS-эвристиками, после смены вёрстки возможна неполнота, лимит 15 проходов. |
+| R-06 | Закрыт | README синхронизированы с кодом, фактическим title сессии и режимами чтения. |
+| R-07 | Закрыт | Валидация конфига, `listening`-состояние, `listenError` и HTTP 503 покрыты тестами. |
+| R-08 | Закрыт | Git, 27 тестов, новые фикстуры, SHA-256-срез, commit/tag. |
+| R-09 | Закрыт по согласованному объёму | Структурный `info`-журнал без текста/токена; штатный лог DSH, не отдельное tamper-evident хранилище; source URL/IP не входят. |
+| R-10 | Закрыт | Настройки принимают только явный loopback HTTP-origin с портом. |
+| R-11 | Закрыт | При сбое `list`/сессии `status` возвращает HTTP 503 и `ready:false`. |
+
+**Остаточные follow-up.** Наблюдать за вёрсткой DeepSeek и обновлять фикстуры/селекторы
+при её изменении (R-05); при необходимости внешнего аудита — отдельное durable
+tamper-evident хранилище и более длинная история дедупликации. Windows/Linux-ветка и
+подпись/нотаризация P4 в эту macOS-заморозку не входят.
+
+### SHA-256-срез на 2026-12-18
+
+Все файлы из текущего git-дерева, кроме самого `AUDIT_REPORT.md` (самоописание).
+Снимок снят после правок документации и до финального commit; проверьте
+`git rev-parse v1.4.0-macos-final^{commit}`.
+
+```text
+b0847c87cadf84cfc69e87e0ed2a3ecdc7b723d69625433a91a93c56b384412a  .gitignore
+80f633408af494404fee5aa367346e707ffab54fa1983666cc98f2d81fcfe146  README.md
+095e6df9ef7693e6f6fdbbc2e0457251a54f04295957e21969d4212c1b1eaaae  chrome-extension/background.js
+94334775633d67c47461d3ec3fe8ee9b9d746ad408e7dc052532857d30bf0ea5  chrome-extension/config.js
+7fecc43bb00859704f039d8ea696aaa5d9f01e4942095ac8c1898931a2ef4517  chrome-extension/content.js
+7894a20e9b8fd9b4cf4d7c0b19cd3fa00c2e59d86ef6d4304b2b559243ef499b  chrome-extension/manifest.json
+77e6bc2b39d3338b8c313f26d3e120f82b9abee8fd3a8e52901a1b2e34e6b98e  chrome-extension/options.html
+f0ebccf06e7d3af20a4b4111bb09fb9715149d0aed7d2f92b6e84efd938d2b8f  chrome-extension/options.js
+b22fb9c175fada843912c9b1655a645b96d3f083c668b36177fb5f3689f0c0ea  chrome-extension/settings.js
+ed3f5cbf36255a30e95e6fa5a02efd92b27f85c5910872bfc2e438067412b6ff  dsh-chatdeepseek-bridge/README.md
+0aaddc104596af4712b0a2d419ab234066ccf31242501c4f5b8ff110e04cdded  dsh-chatdeepseek-bridge/cordis.patch.example.yml
+2bdd3606954213c1433daf03e36c47620aa72bb03a1c17852bad1ad67d841a7f  dsh-chatdeepseek-bridge/icon.svg
+3c922b9fc9bc6ae5ef84309627ad75a7cabe1cb967027b49bb75673111cd446b  dsh-chatdeepseek-bridge/index.js
+350b74b83af6b4c0302f0c6a7c952786fb260b89ab9150239aaf5c47b8191fce  dsh-chatdeepseek-bridge/locale/en.json
+42225abc85b326419cdff3ab278dc95e09553aff33637577f0b8f5ad72b1d172  dsh-chatdeepseek-bridge/locale/ru.json
+cee4a48c588a1eef1c79d260bbe4829da1f9ad9d9647e2acb954670b5fb89fe9  dsh-chatdeepseek-bridge/package.json
+2468a7cba0b4e20924796882eeb936403459a381b30ce4737a83a530a28be06f  package.json
+9b29798af9768a282bbf2719e52379dd76528dffffb205772c21cd099ee15326  pnpm-lock.yaml
+d28efb45716cc1d12abe71018637e9c0af085055e305f37a027ec2c5a991fc46  scripts/html-fixtures/last-answer.html
+cd1e98c89d2459159df728cd904a4a8652dad451e05d92060744e2159f09a3ce  scripts/html-fixtures/last-request.html
+e51a0012a42a7504e00b4340b506e20579e3f1439a447847966e47f7c224b31b  scripts/html-fixtures/selection.html
+28e8ebb38d0a071389fccda83a2947bde36413f987b5f69b427394bc8339128f  scripts/html-fixtures/whole-dialog.html
+540c7f7ada6409a4bd039db9ea8dc59b1dba68dda9e42715e8d9f3b0218ae81a  scripts/test.sh
+67a342f3e0636c8bdd629428c526625c99de6d53bc647735d0c1d3be38effeec  tests/bridge.test.mjs
+d19016a85a110234eac975b7adc7ebb0dd4ced1ba5f723fa6ece3c19f7af4870  tests/content.test.mjs
+1d89de27517e3df97d02ff2dad65e787f5730a90f3d34baf379cdb75bd024f6f  tests/settings.test.mjs
+```
 
 ---
 

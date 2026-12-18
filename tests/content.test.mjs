@@ -4,8 +4,10 @@ import { readFileSync } from 'node:fs'
 import { JSDOM } from 'jsdom'
 
 const CONTENT_SOURCE = readFileSync(new URL('../chrome-extension/content.js', import.meta.url), 'utf8')
+const FIXTURES = new URL('../scripts/html-fixtures/', import.meta.url)
 const HOST_ID = 'dsh-chatdeepseek-bridge-host'
 const PAGE_URL = 'https://chat.deepseek.com/a/chat/s/test-session'
+const fixture = name => readFileSync(new URL(name, FIXTURES), 'utf8')
 const FIXTURE = `<!doctype html>
 <html>
 <head><title>Тестовый чат</title></head>
@@ -30,8 +32,8 @@ async function waitFor(predicate, message, timeoutMs = 1000) {
   }
 }
 
-function createHarness({ status, handoff, activate } = {}) {
-  const dom = new JSDOM(FIXTURE, { url: PAGE_URL, runScripts: 'outside-only', pretendToBeVisual: true })
+function createHarness({ status, handoff, activate, fixture: fixtureHtml = FIXTURE, fastTimers = false } = {}) {
+  const dom = new JSDOM(fixtureHtml, { url: PAGE_URL, runScripts: 'outside-only', pretendToBeVisual: true })
   const { window } = dom
   const { document } = window
   const calls = []
@@ -41,6 +43,10 @@ function createHarness({ status, handoff, activate } = {}) {
     configurable: true,
     get() { return this.textContent },
   })
+
+  if (fastTimers) {
+    window.setTimeout = (callback, _delay, ...args) => globalThis.setTimeout(callback, 0, ...args)
+  }
 
   const listeners = new WeakMap()
   const originalAddEventListener = window.EventTarget.prototype.addEventListener
@@ -71,7 +77,7 @@ function createHarness({ status, handoff, activate } = {}) {
         calls.push(message)
         if (message.type === 'dsb/status') {
           if (status) return await status(message)
-          return { ok: true, ready: true, plugin: 'dsh-chatdeepseek-bridge', version: '1.3.0', session: { id: 'session-test', title: 'Test session' } }
+          return { ok: true, ready: true, plugin: 'dsh-chatdeepseek-bridge', version: '1.4.0', session: { id: 'session-test', title: 'Test session' } }
         }
         if (message.type === 'dsb/handoff') {
           if (handoff) return await handoff(message)
@@ -86,7 +92,9 @@ function createHarness({ status, handoff, activate } = {}) {
     },
   }
 
+  window.__DSH_CHAT_BRIDGE_TEST__ = true
   window.eval(CONTENT_SOURCE)
+  const testApi = window.__dshChatBridgeTest
   const host = document.getElementById(HOST_ID)
   assert.ok(host, 'content script should mount the host element')
   assert.ok(attachedRoot, 'content script should create a shadow root')
@@ -123,7 +131,47 @@ function createHarness({ status, handoff, activate } = {}) {
     return { fab, textArea }
   }
 
-  return { dom, window, document, host, root, attachedMode, calls, byId, trustedClick, syntheticClick, callListeners, openPanel }
+  return {
+    dom, window, document, host, root, attachedMode, calls, byId, trustedClick, syntheticClick,
+    callListeners, openPanel, testApi,
+  }
+}
+
+// jsdom has no layout engine, so emulate only what the two readers observe:
+// viewport/scroll height and loading one older page when a scroll hits the top.
+function installVirtualList(h) {
+  const scroller = h.document.querySelector('.ds-virtual-list')
+  assert.ok(scroller, 'the fixture must contain .ds-virtual-list')
+  const viewport = Number(scroller.dataset.viewportHeight)
+  const rowHeight = Number(scroller.dataset.rowHeight)
+  const initialScrollTop = Number(scroller.dataset.initialScrollTop)
+  const pages = [...h.document.querySelectorAll('template[data-history-page]')]
+  let scrollTop = initialScrollTop
+  const state = { maxScrollTop: initialScrollTop, topWrites: 0 }
+  const scrollHeight = () => viewport + rowHeight * scroller.querySelectorAll('.ds-message').length
+
+  Object.defineProperty(scroller, 'clientHeight', {
+    configurable: true,
+    get: () => viewport,
+  })
+  Object.defineProperty(scroller, 'scrollHeight', {
+    configurable: true,
+    get: scrollHeight,
+  })
+  Object.defineProperty(scroller, 'scrollTop', {
+    configurable: true,
+    get: () => scrollTop,
+    set: value => {
+      if (value === 0) state.topWrites += 1
+      scrollTop = Math.max(0, Math.min(scrollHeight() - viewport, value))
+      state.maxScrollTop = Math.max(state.maxScrollTop, scrollTop)
+      if (scrollTop === 0 && pages.length > 0) {
+        scroller.prepend(pages.shift().content.cloneNode(true))
+      }
+    },
+  })
+
+  return { scroller, pages, viewport, rowHeight, initialScrollTop, state }
 }
 
 test('the shadow root is closed and page-like synthetic clicks cannot submit', async (t) => {
@@ -244,4 +292,113 @@ test('a 503/non-ready status is shown as a warning and disables submission', asy
   assert.match(h.byId('dsb-conn').textContent, /session database unavailable/)
   assert.match(h.byId('dsb-conn').textContent, /⚠/)
   assert.equal(h.byId('dsb-send').disabled, true)
+})
+
+test('collectLastTexts reads the last request from the .ds-virtual-list fixture and restores scroll', async (t) => {
+  const h = createHarness({ fixture: fixture('last-request.html'), fastTimers: true })
+  t.after(() => h.dom.window.close())
+  const v = installVirtualList(h)
+  assert.ok(v.scroller.scrollHeight - v.scroller.clientHeight > v.initialScrollTop,
+    'fixture must start above the bottom to exercise the scroll branch')
+
+  const texts = await h.testApi.collectLastTexts()
+
+  assert.equal(texts.request, 'Последний вопрос пользователя')
+  assert.equal(texts.answer, 'Предыдущий ответ DeepSeek')
+  assert.equal(texts.lastRole, 'Пользователь')
+  assert.equal(v.scroller.scrollTop, v.initialScrollTop)
+  assert.equal(v.state.maxScrollTop, v.scroller.scrollHeight - v.scroller.clientHeight)
+})
+
+test('collectLastTexts reads the last DeepSeek answer from the .ds-assistant-message-main-content fixture', async (t) => {
+  const h = createHarness({ fixture: fixture('last-answer.html'), fastTimers: true })
+  t.after(() => h.dom.window.close())
+  installVirtualList(h)
+
+  const texts = await h.testApi.collectLastTexts()
+  const answerLines = texts.answer.split('\n').map(line => line.trim()).filter(Boolean)
+
+  assert.equal(texts.request, 'Последний вопрос пользователя')
+  assert.equal(texts.lastRole, 'DeepSeek')
+  assert.deepEqual(answerLines, ['Последний ответ DeepSeek', '• Первый пункт', '• Второй пункт'])
+})
+
+test('buildTranscript reads roles from .ds-message fixtures and skips template contents', async (t) => {
+  const h = createHarness({ fixture: fixture('whole-dialog.html') })
+  t.after(() => h.dom.window.close())
+  const messages = [...h.document.querySelectorAll('.ds-message')]
+
+  const built = h.testApi.buildTranscript(messages)
+
+  assert.equal(built.count, 2, 'only loaded .ds-message elements belong to the transcript')
+  assert.match(built.transcript, /^\[Пользователь\]\nВопрос 3: последний вопрос/)
+  assert.match(built.transcript, /\[DeepSeek\]\nОтвет 3: последний ответ DeepSeek$/)
+  assert.doesNotMatch(built.transcript, /Вопрос 1|Ответ 1|Вопрос 2|Ответ 2/)
+})
+
+test('collectWholeConversation loads older .ds-virtual-list pages and builds the full dialog', async (t) => {
+  const h = createHarness({ fixture: fixture('whole-dialog.html'), fastTimers: true })
+  t.after(() => h.dom.window.close())
+  const v = installVirtualList(h)
+  const initialGap = v.scroller.scrollHeight - v.scroller.clientHeight - v.scroller.scrollTop
+  assert.equal(v.pages.length, 2)
+  assert.equal(h.document.querySelectorAll('.ds-message').length, 2)
+
+  const collected = await h.testApi.collectWholeConversation()
+
+  assert.equal(collected.count, 6)
+  assert.equal(v.pages.length, 0, 'both history pages should be loaded')
+  assert.equal(h.document.querySelectorAll('.ds-message').length, 6)
+  assert.deepEqual(collected, h.testApi.buildTranscript([...h.document.querySelectorAll('.ds-message')]))
+  assert.equal(v.state.topWrites, 3, 'two growing passes plus one stable-height pass')
+  assert.equal(v.scroller.scrollHeight - v.scroller.clientHeight - v.scroller.scrollTop, initialGap)
+
+  const order = ['Вопрос 1', 'Ответ 1', 'Вопрос 2', 'Ответ 2', 'Вопрос 3', 'Ответ 3']
+    .map(marker => collected.transcript.indexOf(marker))
+  assert.deepEqual([...order].sort((a, b) => a - b), order, 'messages remain chronological')
+  assert.equal((collected.transcript.match(/^\[Пользователь\]$/gm) || []).length, 3)
+  assert.equal((collected.transcript.match(/^\[DeepSeek\]$/gm) || []).length, 3)
+  assert.match(collected.transcript, /• Первый пункт\n\n• Второй пункт/)
+})
+
+test('collectWholeConversation stops after the documented 15 scroll passes', async (t) => {
+  const h = createHarness({ fixture: fixture('whole-dialog.html'), fastTimers: true })
+  t.after(() => h.dom.window.close())
+  const v = installVirtualList(h)
+  let height = v.scroller.scrollHeight
+  let topWrites = 0
+  Object.defineProperty(v.scroller, 'scrollHeight', {
+    configurable: true,
+    get: () => height,
+  })
+  Object.defineProperty(v.scroller, 'scrollTop', {
+    configurable: true,
+    get: () => 0,
+    set: value => {
+      if (value !== 0) return
+      topWrites += 1
+      height += 100
+    },
+  })
+
+  await h.testApi.collectWholeConversation()
+
+  assert.equal(topWrites, 15)
+})
+
+test('a selection from the HTML fixture is offered as the selected-text mode', async (t) => {
+  const h = createHarness({ fixture: fixture('selection.html') })
+  t.after(() => h.dom.window.close())
+  const range = h.document.createRange()
+  range.selectNodeContents(h.document.getElementById('selected-fragment'))
+  const selection = h.window.getSelection()
+  selection.removeAllRanges()
+  selection.addRange(range)
+
+  const { textArea } = await h.openPanel()
+
+  assert.equal(h.byId('dsb-mode').value, 'selection')
+  assert.equal(h.byId('dsb-mode-sel').hidden, false)
+  assert.equal(textArea.value, 'Выделенная фраза из ответа DeepSeek для передачи.')
+  assert.match(h.byId('dsb-meta').textContent, /^Выделенный текст · 49 символов/)
 })

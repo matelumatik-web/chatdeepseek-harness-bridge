@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>ChatDeepSeek: весь диалог в виртуальном списке</title>
+</head>
+<body>
+  <main>
+    <div class="ds-virtual-list" data-viewport-height="500" data-row-height="100" data-initial-scroll-top="120">
+      <article class="ds-message"><p>Вопрос 3: последний вопрос</p></article>
+      <article class="ds-message">
+        <div class="ds-assistant-message-main-content"><p>Ответ 3: последний ответ DeepSeek</p></div>
+      </article>
+    </div>
+
+    <template data-history-page>
+      <article class="ds-message"><p>Вопрос 2: середина диалога</p></article>
+      <article class="ds-message">
+        <div class="ds-assistant-message-main-content"><p>Ответ 2: середина диалога</p></div>
+      </article>
+    </template>
+
+    <template data-history-page>
+      <article class="ds-message"><p>Вопрос 1: начало диалога</p></article>
+      <article class="ds-message">
+        <div class="ds-assistant-message-main-content">
+          <p>Ответ 1: начало диалога</p>
+          <ul><li>Первый пункт</li><li>Второй пункт</li></ul>
+        </div>
+      </article>
+    </template>
+  </main>
+</body>
+</html>
