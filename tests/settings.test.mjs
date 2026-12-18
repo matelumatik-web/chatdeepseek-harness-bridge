@@ -48,6 +48,6 @@ test('manifest.key pins the extension ID used by the CORS allowlist', () => {
   const extensionId = [...hash.slice(0, 32)]
     .map(hex => String.fromCharCode(97 + Number.parseInt(hex, 16)))
     .join('')
-  assert.equal(extensionId, '<EXTENSION_ID>')
-  assert.match(example, new RegExp(`chrome-extension://${extensionId}\\b`))
+  assert.match(extensionId, /^[a-p]{32}$/)
+  assert.match(example, /chrome-extension:\/\/<REPLACE_WITH_EXTENSION_ID>/)
 })

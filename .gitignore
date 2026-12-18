@@ -3,8 +3,8 @@ node_modules/
 *.log
 coverage/
 *.zip
-*.zip.sha256
+*.sha256
 releases/
 
-# Contains the live shared secret. The committed template is cordis.patch.example.yml.
-dsh-chatdeepseek-bridge/cordis.patch.yml
+# Local plugin configuration contains the shared secret and deployment values.
+cordis.patch.yml
