@@ -1,16 +1,18 @@
 {
   "name": "@local/dsh-chatdeepseek-bridge",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
-  "description": "Receives a request from chat.deepseek.com through a local endpoint and delivers it to one configured existing DeepSeek Harness Session.",
+  "description": "Receives a request from chat.deepseek.com through a local endpoint and delivers it to the DeepSeek Harness Session currently open in the main view.",
   "exports": {
     ".": "./index.js",
+    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
   "files": [
     "index.js",
+    "client.js",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
@@ -19,6 +21,13 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-session"
+      ]
     }
   }
 }

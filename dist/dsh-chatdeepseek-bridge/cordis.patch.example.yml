@@ -1,13 +1,11 @@
-# Safe distribution template: contains no real token, session ID or extension origin.
-# install.sh copies this file to cordis.patch.yml on first run (or copy it yourself)
-# and stops until all three placeholders below are replaced.
+# Copy to cordis.patch.yml, replace the placeholder with a random 64-char hex token
+# (openssl rand -hex 32), and keep the extension's stored token equal to it.
 - insert:
     - id: chatdeepseek-bridge
       name: '@local/dsh-chatdeepseek-bridge'
       config:
-        token: '<REPLACE_WITH_64_HEX_TOKEN>'
-        sessionId: '<REPLACE_WITH_EXISTING_SESSION_ID>'
+        token: '<64 random hex characters>'
         maxBodyBytes: 1000000
         allowedOrigins:
-          - 'chrome-extension://<REPLACE_WITH_32_CHAR_EXTENSION_ID>'
+          - 'chrome-extension://<REPLACE_WITH_EXTENSION_ID>'
         port: 52723

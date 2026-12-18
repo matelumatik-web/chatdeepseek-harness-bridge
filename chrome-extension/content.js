@@ -108,7 +108,7 @@
         <div class="dsb-title">→ DeepSeek Harness</div>
         <button id="dsb-close" type="button" aria-label="Закрыть">×</button>
       </div>
-      <div class="dsb-sub" id="dsb-sub">Проверьте текст — он уйдёт в рабочую сессию Harness.</div>
+      <div class="dsb-sub" id="dsb-sub">Проверьте текст — он уйдёт в текущую открытую сессию Harness.</div>
       <div class="dsb-connrow">
         <div id="dsb-conn" role="status">Проверяю связь с Harness…</div>
         <button id="dsb-recheck" type="button" title="Проверить связь снова" aria-label="Проверить связь снова">↻</button>
@@ -131,7 +131,7 @@
       </div>
       <div id="dsb-result" role="status" aria-live="polite"></div>
       <div class="dsb-foot">
-        <span>Запросы идут в одну и ту же сессию Harness</span>
+        <span>Цель — сессия, открытая в основном окне Harness</span>
         <button id="dsb-options" type="button">Настройки…</button>
       </div>
     </section>
@@ -412,9 +412,12 @@
       accessEl.hidden = true
     } else if (typeof status.ready === 'boolean') {
       const reason = status.listenError
-        || (status.session && status.session.archived
-          ? 'Целевая сессия Harness в архиве — верните её или укажите другую в настройках плагина.'
-          : (status.sessionError || 'Целевая сессия Harness не найдена — проверьте sessionId в настройках плагина.'))
+        || status.sessionError
+        || (!status.session || !status.session.id
+          ? 'В DeepSeek Harness не открыта сессия — откройте её и повторите.'
+          : (status.session.archived
+            ? 'Текущая сессия Harness в архиве — откройте другую сессию.'
+            : 'Текущая сессия Harness недоступна — откройте её заново.'))
       setConnection('⚠ ' + reason, 'warn')
       connectionState = 'warn'
     } else {

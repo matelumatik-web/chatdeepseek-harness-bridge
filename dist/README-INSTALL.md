@@ -1,11 +1,18 @@
 # Установка ChatDeepSeek → DeepSeek Harness (macOS)
 
-В архиве — DSH-плагин `@local/dsh-chatdeepseek-bridge` 1.4.0 и Chrome-расширение
-«ChatDeepSeek → DeepSeek Harness» 1.9.1. Плагин поднимает loopback-HTTP endpoint
-`127.0.0.1:52723`, расширение передаёт через него текст в заранее выбранную
-существующую сессию DSH. Новая сессия не создаётся.
+В архиве — DSH-плагин `@local/dsh-chatdeepseek-bridge` 1.5.0 и Chrome-расширение
+«ChatDeepSeek → DeepSeek Harness» 1.9.2. Плагин поднимает loopback-HTTP endpoint
+`127.0.0.1:52723`, расширение передаёт через него текст в текущую открытую
+сессию DSH. Переключение сессии в основном окне Harness меняет адресата
+следующей передачи; новая сессия не создаётся.
 
-**В архиве нет `token`, `sessionId` и `allowedOrigins`.** В
+> **Не получается установить вручную?** Попросите агента с доступом к терминалу и
+> Chrome: «Установи и настрой ChatDeepSeek → DeepSeek Harness по README из
+> https://github.com/matelumatik-web/chatdeepseek-harness-bridge и проверь связь».
+> Он сам установит плагин, загрузит расширение, сгенерирует токен и заполнит
+> локальную конфигурацию.
+
+**В архиве нет `token` и `allowedOrigins`.** В
 `dsh-chatdeepseek-bridge/cordis.patch.example.yml` только плейсхолдеры. Заполните их
 локально после распаковки; заполненный `cordis.patch.yml` не публикуйте и не
 передавайте.
@@ -25,7 +32,7 @@
   проверяет `node` и `dsh` до любых изменений;
 - инициализированный профиль DSH (обычно `desktop`); для штатного
   `dsh plugin add` также нужен `pnpm` в `PATH`, поскольку CLI передаёт команду ему;
-- уже существующая неархивная сессия DSH, в которую будут приходить запросы.
+- открытая неархивная сессия DSH в основном окне Harness.
 
 Перед установкой или удалением лучше закрыть DSH: CLI меняет файлы его профиля.
 
@@ -34,9 +41,9 @@
 1. Распакуйте ZIP целиком в отдельный каталог и перейдите в него:
 
    ```sh
-   mkdir -p ChatDeepSeek-Harness-bridge-v1.4.0
-   unzip ChatDeepSeek-Harness-bridge-v1.4.0.zip -d ChatDeepSeek-Harness-bridge-v1.4.0
-   cd ChatDeepSeek-Harness-bridge-v1.4.0
+   mkdir -p ChatDeepSeek-Harness-bridge-v1.5.0
+   unzip ChatDeepSeek-Harness-bridge-v1.5.0.zip -d ChatDeepSeek-Harness-bridge-v1.5.0
+   cd ChatDeepSeek-Harness-bridge-v1.5.0
    ```
 
    При необходимости восстановите права: `chmod +x install.sh uninstall.sh`.
@@ -52,10 +59,13 @@
 4. Заполните `~/dsh-chatdeepseek-bridge/cordis.patch.yml` (права `0600`):
    - `token` — случайные 64+ hex-символа (минимум 32 байта и 10 разных hex-цифр).
      Сгенерировать: `openssl rand -hex 32`;
-   - `sessionId` — ID существующей неархивной сессии DSH;
    - `allowedOrigins` — точный origin вашего загруженного расширения вида
      `chrome-extension://<ID из chrome://extensions>` (32 строчные латинские буквы
      `a`–`p`). Это единственный разрешённый Origin, не используйте `*`.
+
+   Сессия в конфигурации не задаётся: плагин берёт её из основного окна Harness.
+   Если в старой конфигурации остался `sessionId`, его можно удалить — он
+   игнорируется.
 5. Снова запустите `./install.sh`. Теперь он ставит плагин штатно:
    `dsh plugin --profile <профиль> add ~/dsh-chatdeepseek-bridge` (профиль по
    умолчанию `desktop`, переопределяется `DSH_PROFILE`). После этого откроется
@@ -95,11 +105,11 @@ symlink, указывающий на `~/dsh-chatdeepseek-bridge`, и удали�
 
 ## Проверка целостности
 
-Рядом с ZIP лежит `ChatDeepSeek-Harness-bridge-v1.4.0.zip.sha256`. В каталоге с
+Рядом с ZIP лежит `ChatDeepSeek-Harness-bridge-v1.5.0.zip.sha256`. В каталоге с
 ними:
 
 ```sh
-shasum -a 256 -c ChatDeepSeek-Harness-bridge-v1.4.0.zip.sha256
+shasum -a 256 -c ChatDeepSeek-Harness-bridge-v1.5.0.zip.sha256
 ```
 
 ZIP распаковывается в текущий каталог и содержит на верхнем уровне `install.sh`,

@@ -7,10 +7,10 @@
  *   POST /chatdeepseek-bridge/activate
  *
  * The companion Chrome extension on chat.deepseek.com sends the chosen text and
- * proves access with the shared token. The plugin submits that text to one
- * existing Session chosen by `config.sessionId` — it never creates, renames,
- * or reconfigures a Session. The Session runs in the normal DSH UI with its
- * ordinary tools.
+ * proves access with the shared token. The plugin submits that text to the
+ * Session currently open in the DSH UI. The browser half reports the main-view
+ * Session through an owner-authenticated same-origin route. The plugin never
+ * creates, renames, or reconfigures a Session.
  */
 
 import { createHash, timingSafeEqual } from 'node:crypto'
@@ -21,10 +21,11 @@ import { promisify } from 'node:util'
 export const name = 'chatdeepseek-bridge'
 
 /** Services this plugin needs in the composed profile. */
-export const inject = ['sessionController', 'workspaceRegistry']
+export const inject = ['sessionController', 'workspaceRegistry', 'webServer']
 
-export const VERSION = '1.4.0'
+export const VERSION = '1.5.0'
 const BASE = '/chatdeepseek-bridge'
+export const ACTIVE_SESSION_PATH = '/chatdeepseek-bridge/active-session'
 const AGENT_APP_NAME = 'DeepSeek Harness'
 const AGENT_BUNDLE_ID = 'com.deepseek.dsh'
 const execFileAsync = promisify(execFile)
@@ -91,11 +92,6 @@ export function normalizeConfig(rawConfig = {}) {
     throw new Error('chatdeepseek-bridge: config.token must be random 64+ hex characters (at least 10 distinct digits)')
   }
 
-  const sessionId = typeof rawConfig?.sessionId === 'string' ? rawConfig.sessionId.trim() : ''
-  if (!sessionId) {
-    throw new Error('chatdeepseek-bridge: config.sessionId is required')
-  }
-
   const port = rawConfig?.port === undefined ? 52723 : rawConfig.port
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('chatdeepseek-bridge: config.port must be an integer from 1 to 65535')
@@ -118,7 +114,9 @@ export function normalizeConfig(rawConfig = {}) {
     if (!allowedOrigins.includes(origin)) allowedOrigins.push(origin)
   }
 
-  return { token, sessionId, maxBodyBytes, port, allowedOrigins }
+  // `sessionId` is intentionally not used: the target is the Session currently
+  // open in the DSH UI. Old profiles may still contain it; it is ignored.
+  return { token, maxBodyBytes, port, allowedOrigins }
 }
 
 function normalizeClientRequestId(value) {
@@ -154,8 +152,10 @@ export function createBridge(rawConfig, deps = {}) {
   }
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || undefined
   const listenerState = { listening: false, listenError: null }
-  /** @type {Map<string, { fingerprint: string, state: 'pending' | 'accepted', expiresAt: number | null, promise: Promise<{ status: number, body: object }> | null }>} */
+  /** @type {Map<string, { fingerprint: string, sessionId: string | null, state: 'pending' | 'accepted', expiresAt: number | null, promise: Promise<{ status: number, body: object }> | null }>} */
   const idempotency = new Map()
+  /** Session currently shown in the DSH main view; reported by the browser half. */
+  let activeSessionId = null
   let startPromise = null
 
   function isLoopback(req) {
@@ -239,14 +239,64 @@ export function createBridge(rawConfig, deps = {}) {
     return null
   }
 
-  async function findTargetSession() {
+  async function findTargetSession(sessionId = activeSessionId) {
+    if (sessionId === null) return null
     const list = await sessionController.list({}, AbortSignal.timeout(5000))
     if (!list || !Array.isArray(list.items)) throw new Error('sessionController.list returned no items array')
-    return list.items.find(item => item.sessionId === config.sessionId) ?? null
+    return list.items.find(item => item.sessionId === sessionId) ?? null
   }
 
-  function isArchivedSession() {
-    return workspaceRegistry.archivedSessionIds.includes(config.sessionId)
+  function isArchivedSession(sessionId = activeSessionId) {
+    return sessionId !== null && workspaceRegistry.archivedSessionIds.includes(sessionId)
+  }
+
+  /**
+   * Record the Session shown in the DSH main view. `null` clears the target
+   * (for example, when the workspace screen is open instead of a Session).
+   */
+  function reportActiveSession(sessionId) {
+    if (sessionId === null) {
+      activeSessionId = null
+      return true
+    }
+    if (typeof sessionId !== 'string') return false
+    const normalized = sessionId.trim()
+    if (!normalized || normalized.length > 256) return false
+    activeSessionId = normalized
+    return true
+  }
+
+  /**
+   * Owner-authenticated route registered on the DSH web server itself. The
+   * client half uses it, so no bridge token is exposed to the page and no
+   * extra Origin is added to the loopback listener.
+   */
+  async function handleActiveSessionRequest(req, res, peer) {
+    try {
+      if (peer?.principal?.kind !== 'owner') {
+        send(res, 403, { ok: false, error: 'owner-required', message: 'Only an owner page may report the current Session.' })
+        return
+      }
+      if (req.method !== 'POST') {
+        res.setHeader('allow', 'POST')
+        send(res, 405, { ok: false, error: 'method-not-allowed', message: 'Use POST.' })
+        return
+      }
+      const payload = await readJson(req)
+      if (payload.sessionId !== null && typeof payload.sessionId !== 'string') {
+        throw bad(400, 'invalid-active-session', 'sessionId must be a string or null.')
+      }
+      if (!reportActiveSession(payload.sessionId)) {
+        throw bad(400, 'invalid-active-session', 'sessionId must be a non-empty string no longer than 256 characters.')
+      }
+      send(res, 200, { ok: true, sessionId: activeSessionId })
+    } catch (error) {
+      send(res, typeof error?.status === 'number' ? error.status : 500, {
+        ok: false,
+        error: typeof error?.code === 'string' ? error.code : 'internal-error',
+        message: describeError(error),
+      })
+    }
   }
 
   function pruneIdempotency(now = Date.now()) {
@@ -269,8 +319,10 @@ export function createBridge(rawConfig, deps = {}) {
     let archived = false
     let sessionError = null
     try {
-      session = await findTargetSession()
-      archived = isArchivedSession()
+      if (activeSessionId !== null) {
+        session = await findTargetSession()
+        archived = isArchivedSession()
+      }
     } catch (error) {
       sessionError = describeError(error)
     }
@@ -278,6 +330,7 @@ export function createBridge(rawConfig, deps = {}) {
     const ready = listenerState.listening
       && listenerState.listenError === null
       && sessionError === null
+      && activeSessionId !== null
       && session !== null
       && !archived
     const body = {
@@ -288,7 +341,7 @@ export function createBridge(rawConfig, deps = {}) {
       ready,
       ...(listenerState.listenError === null ? {} : { listenError: listenerState.listenError }),
       session: {
-        id: config.sessionId,
+        id: activeSessionId,
         present: session !== null,
         archived,
         title: titleOf(session),
@@ -301,22 +354,22 @@ export function createBridge(rawConfig, deps = {}) {
     return { status: ready ? 200 : 503, body }
   }
 
-  function logHandoff(clientRequestId, result, reason) {
+  function logHandoff(clientRequestId, result, reason, sessionId) {
     logger?.info?.('chatdeepseek-bridge: handoff', {
       ts: new Date().toISOString(),
       clientRequestId,
-      sessionId: config.sessionId,
+      sessionId,
       result,
       reason,
     })
   }
 
-  async function performHandoff(text, target, clientRequestId) {
+  async function performHandoff(text, target, sessionId, clientRequestId) {
     try {
       await sessionController.prompt({
         // DSH itself also deduplicates queued/logged prompts by requestId.
         requestId: clientRequestId,
-        sessionId: config.sessionId,
+        sessionId,
         mode: 'queue',
         content: [{ type: 'text', text }],
         ...(zone === undefined ? {} : { clientTimeZone: zone }),
@@ -326,14 +379,14 @@ export function createBridge(rawConfig, deps = {}) {
         502,
         'prompt-failed',
         `Не удалось передать запрос в сессию: ${describeError(error)}`,
-        { sessionId: config.sessionId, clientRequestId, deliveryUnknown: true },
+        { sessionId, clientRequestId, deliveryUnknown: true },
       )
     }
     return {
       status: 200,
       body: {
         ok: true,
-        sessionId: config.sessionId,
+        sessionId,
         title: titleOf(target),
         clientRequestId,
       },
@@ -342,11 +395,12 @@ export function createBridge(rawConfig, deps = {}) {
 
   async function handoff(req, res, origin) {
     let clientRequestId = null
+    let auditedSessionId = activeSessionId
     let auditLogged = false
     const audit = (result, reason) => {
       if (auditLogged) return
       auditLogged = true
-      logHandoff(clientRequestId, result, reason)
+      logHandoff(clientRequestId, result, reason, auditedSessionId)
     }
 
     try {
@@ -378,35 +432,46 @@ export function createBridge(rawConfig, deps = {}) {
         }
         entry = {
           fingerprint,
+          sessionId: activeSessionId,
           state: 'pending',
           expiresAt: null,
           promise: null,
         }
         idempotency.set(clientRequestId, entry)
+        const targetSessionId = entry.sessionId
+        auditedSessionId = targetSessionId
         const work = (async () => {
           let target
+          if (targetSessionId === null) {
+            throw bad(
+              409,
+              'no-active-session',
+              'В DeepSeek Harness не открыта сессия. Откройте нужную сессию и повторите.',
+              { sessionId: null, clientRequestId },
+            )
+          }
           try {
-            target = await findTargetSession()
+            target = await findTargetSession(targetSessionId)
           } catch (error) {
-            throw bad(502, 'session-list-failed', `Не удалось проверить целевую сессию: ${describeError(error)}`, { clientRequestId })
+            throw bad(502, 'session-list-failed', `Не удалось проверить текущую сессию: ${describeError(error)}`, { clientRequestId })
           }
           if (target === null) {
             throw bad(
               409,
               'target-session-not-found',
-              `Целевая сессия не найдена: ${config.sessionId}. Проверьте config.sessionId в настройках плагина.`,
-              { sessionId: config.sessionId, clientRequestId },
+              `Текущая сессия не найдена: ${targetSessionId}. Откройте сессию в DeepSeek Harness заново.`,
+              { sessionId: targetSessionId, clientRequestId },
             )
           }
-          if (isArchivedSession()) {
+          if (isArchivedSession(targetSessionId)) {
             throw bad(
               409,
               'target-session-archived',
-              `Целевая сессия в архиве: ${config.sessionId}. Верните её из архива или укажите другую в config.sessionId.`,
-              { sessionId: config.sessionId, clientRequestId },
+              `Текущая сессия в архиве: ${targetSessionId}. Откройте другую сессию в DeepSeek Harness.`,
+              { sessionId: targetSessionId, clientRequestId },
             )
           }
-          return performHandoff(text, target, clientRequestId)
+          return performHandoff(text, target, targetSessionId, clientRequestId)
         })()
         entry.promise = work.then(
           (result) => {
@@ -421,6 +486,7 @@ export function createBridge(rawConfig, deps = {}) {
         )
       }
 
+      auditedSessionId = entry.sessionId
       let result
       try {
         result = await entry.promise
@@ -567,7 +633,7 @@ export function createBridge(rawConfig, deps = {}) {
   server.on('listening', () => {
     listenerState.listening = true
     listenerState.listenError = null
-    logger?.info?.(`chatdeepseek-bridge: ready at http://127.0.0.1:${config.port} for session ${config.sessionId}`)
+    logger?.info?.(`chatdeepseek-bridge: ready at http://127.0.0.1:${config.port}; waiting for the current DSH Session`)
   })
   server.on('error', (error) => {
     listenerState.listening = false
@@ -607,7 +673,16 @@ export function createBridge(rawConfig, deps = {}) {
     })
   }
 
-  return { server, state: listenerState, start, stop, getStatus: buildStatus, deliveryState }
+  return {
+    server,
+    state: listenerState,
+    start,
+    stop,
+    getStatus: buildStatus,
+    deliveryState,
+    reportActiveSession,
+    handleActiveSessionRequest,
+  }
 }
 
 export function apply(ctx, rawConfig) {
@@ -624,4 +699,10 @@ export function apply(ctx, rawConfig) {
       void bridge.stop()
     }
   })
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: ACTIVE_SESSION_PATH,
+    auth: 'required',
+    handler: bridge.handleActiveSessionRequest,
+  }), `chatdeepseek-bridge: POST ${ACTIVE_SESSION_PATH}`)
 }

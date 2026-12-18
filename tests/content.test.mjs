@@ -77,7 +77,7 @@ function createHarness({ status, handoff, activate, fixture: fixtureHtml = FIXTU
         calls.push(message)
         if (message.type === 'dsb/status') {
           if (status) return await status(message)
-          return { ok: true, ready: true, plugin: 'dsh-chatdeepseek-bridge', version: '1.4.0', session: { id: 'session-test', title: 'Test session' } }
+          return { ok: true, ready: true, plugin: 'dsh-chatdeepseek-bridge', version: '1.5.0', session: { id: 'session-test', title: 'Test session' } }
         }
         if (message.type === 'dsb/handoff') {
           if (handoff) return await handoff(message)

@@ -56,14 +56,14 @@ if [ ! -f "$CONFIG" ]; then
   cp "$STAGE/cordis.patch.example.yml" "$CONFIG"
   chmod 600 "$CONFIG"
   say "Создан шаблон конфигурации: $CONFIG"
-  say "Заполните token, sessionId и allowedOrigins и запустите install.sh снова."
+  say "Заполните token и allowedOrigins и запустите install.sh снова."
   say "ID расширения виден на chrome://extensions после загрузки распакованного $EXT_SRC."
   exit 2
 fi
 chmod 600 "$CONFIG" 2>/dev/null || true
 if grep -q 'REPLACE_WITH_' "$CONFIG"; then
   say "Конфигурация ещё содержит плейсхолдеры: $CONFIG"
-  say "Заполните token, sessionId и allowedOrigins и запустите install.sh снова."
+  say "Заполните token и allowedOrigins и запустите install.sh снова."
   say "ID расширения виден на chrome://extensions после загрузки распакованного $EXT_SRC."
   exit 2
 fi

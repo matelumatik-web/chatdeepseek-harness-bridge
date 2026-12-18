@@ -57,7 +57,9 @@ async function test() {
     const session = response.session || {}
     const why = response.listenError
       || response.sessionError
-      || (session.archived ? 'целевая сессия в архиве' : 'целевая сессия не найдена')
+      || (session.id
+        ? (session.archived ? 'текущая сессия в архиве' : 'текущая сессия не найдена')
+        : 'в DeepSeek Harness не открыта сессия')
     show(`Плагин отвечает, но мост не готов: ${why}.${session.id ? `\nID сессии: ${session.id}` : ''}`, 'error')
   } else {
     show((response && response.message) || 'Harness не отвечает.', 'error')

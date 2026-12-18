@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import net from 'node:net'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { createBridge, normalizeConfig } from '../dsh-chatdeepseek-bridge/index.js'
+import { ACTIVE_SESSION_PATH, createBridge, normalizeConfig } from '../dsh-chatdeepseek-bridge/index.js'
 
 const EXTENSION_ORIGIN = 'chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 const SESSION_ID = 'session-test'
@@ -57,7 +57,6 @@ async function startBridge(t, options = {}) {
   const sessions = options.sessions ?? [{ sessionId: SESSION_ID, title: 'Test session', running: true, cwd: '/tmp' }]
   const config = {
     token: options.token ?? TOKEN(),
-    sessionId: SESSION_ID,
     port,
     maxBodyBytes: options.maxBodyBytes ?? 1_000_000,
     allowedOrigins: options.allowedOrigins ?? [EXTENSION_ORIGIN],
@@ -82,9 +81,20 @@ async function startBridge(t, options = {}) {
     },
     activateWindow: async () => {},
   })
+  bridge.reportActiveSession(options.activeSessionId === undefined ? SESSION_ID : options.activeSessionId)
   await bridge.start()
   t.after(async () => { await bridge.stop() })
   return { bridge, config, prompts, listCalls, logs, request: requestOptions => request(bridge, requestOptions) }
+}
+
+async function startUiRoute(t, bridge, peer = { principal: { kind: 'owner' } }) {
+  const server = http.createServer((req, res) => { void bridge.handleActiveSessionRequest(req, res, peer) })
+  await new Promise((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', resolve)
+  })
+  t.after(() => new Promise(resolve => server.close(resolve)))
+  return { server }
 }
 
 function handoffAudit(f) {
@@ -98,7 +108,8 @@ function handoffAudit(f) {
 
 test('normalizeConfig validates token, port, body limit and allowed origins', () => {
   const valid = { token: TOKEN(), sessionId: SESSION_ID, port: 52723, maxBodyBytes: 1000000, allowedOrigins: [EXTENSION_ORIGIN] }
-  assert.equal(normalizeConfig(valid).sessionId, SESSION_ID)
+  assert.equal('sessionId' in normalizeConfig(valid), false, 'legacy sessionId must be ignored')
+  assert.doesNotThrow(() => normalizeConfig({ ...valid, sessionId: undefined }))
   assert.throws(() => normalizeConfig({ ...valid, token: 'short-token' }), /token/)
   assert.throws(() => normalizeConfig({ ...valid, token: 'a'.repeat(64) }), /token/)
   for (const port of [0, 65536, 1.5, '52723']) assert.throws(() => normalizeConfig({ ...valid, port }), /port/)
@@ -304,6 +315,90 @@ test('missing and archived target sessions give a non-healthy status and 409 han
   }
 })
 
+test('handoff follows the reported current Session, not a configured sessionId', async (t) => {
+  const otherId = 'session-other'
+  const sessions = [
+    { sessionId: SESSION_ID, title: 'First session', running: false, cwd: '/tmp' },
+    { sessionId: otherId, title: 'Current session', running: true, cwd: '/tmp/other' },
+  ]
+  const f = await startBridge(t, { sessions })
+  const headers = { 'x-dsh-bridge-token': f.config.token, origin: EXTENSION_ORIGIN, 'content-type': 'application/json' }
+  const post = body => f.request({ method: 'POST', path: '/chatdeepseek-bridge/handoff', headers, body })
+
+  const firstId = randomUUID()
+  assert.equal((await post({ clientRequestId: firstId, text: 'first target' })).body.sessionId, SESSION_ID)
+  assert.equal(f.prompts[0].sessionId, SESSION_ID)
+
+  assert.equal(f.bridge.reportActiveSession(otherId), true)
+  const status = await f.request({ headers: { 'x-dsh-bridge-token': f.config.token, origin: EXTENSION_ORIGIN } })
+  assert.equal(status.status, 200)
+  assert.equal(status.body.session.id, otherId)
+  assert.equal(status.body.session.title, 'Current session')
+  assert.equal(status.body.session.running, true)
+  assert.equal(status.body.session.cwd, '/tmp/other')
+
+  // A retry of an accepted request still reports the Session it actually used.
+  const replay = await post({ clientRequestId: firstId, text: 'first target' })
+  assert.equal(replay.status, 200)
+  assert.equal(replay.body.sessionId, SESSION_ID)
+  assert.equal(f.prompts.length, 1)
+
+  const secondId = randomUUID()
+  const second = await post({ clientRequestId: secondId, text: 'second target' })
+  assert.equal(second.status, 200)
+  assert.equal(second.body.sessionId, otherId)
+  assert.equal(second.body.title, 'Current session')
+  assert.equal(f.prompts[1].sessionId, otherId)
+
+  assert.equal(f.bridge.reportActiveSession(null), true)
+  const noSession = await f.request({ headers: { 'x-dsh-bridge-token': f.config.token, origin: EXTENSION_ORIGIN } })
+  assert.equal(noSession.status, 503)
+  assert.equal(noSession.body.ready, false)
+  assert.equal(noSession.body.session.id, null)
+  assert.equal(noSession.body.session.present, false)
+
+  const rejected = await post({ clientRequestId: randomUUID(), text: 'no open session' })
+  assert.equal(rejected.status, 409)
+  assert.equal(rejected.body.error, 'no-active-session')
+  assert.equal(f.prompts.length, 2)
+})
+
+test('the current-Session reporter route is owner-only and accepts only valid POST bodies', async (t) => {
+  const otherId = 'session-from-ui'
+  const f = await startBridge(t, {
+    sessions: [{ sessionId: otherId, title: 'UI session' }],
+    activeSessionId: null,
+  })
+  const ui = await startUiRoute(t, f.bridge)
+  const post = body => request(ui, {
+    method: 'POST',
+    path: ACTIVE_SESSION_PATH,
+    headers: { 'content-type': 'application/json' },
+    body,
+  })
+
+  assert.equal((await request(ui, { path: ACTIVE_SESSION_PATH })).status, 405)
+  assert.equal((await post({ sessionId: 42 })).status, 400)
+  assert.equal((await post({ sessionId: 42 })).body.error, 'invalid-active-session')
+  assert.equal((await post({ sessionId: '   ' })).status, 400)
+  assert.equal(f.bridge.reportActiveSession(''), false)
+  assert.equal((await post({ sessionId: otherId })).status, 200)
+  assert.equal((await f.bridge.getStatus()).body.session.id, otherId)
+  assert.equal((await post({ sessionId: null })).status, 200)
+  assert.equal((await f.bridge.getStatus()).body.session.id, null)
+
+  const stranger = await startUiRoute(t, f.bridge, { principal: { kind: 'viewer' } })
+  const denied = await request(stranger, {
+    method: 'POST',
+    path: ACTIVE_SESSION_PATH,
+    headers: { 'content-type': 'application/json' },
+    body: { sessionId: otherId },
+  })
+  assert.equal(denied.status, 403)
+  assert.equal(denied.body.error, 'owner-required')
+  assert.equal((await f.bridge.getStatus()).body.session.id, null)
+})
+
 test('session list failure is visible in status as ready:false with sessionError and HTTP 503', async (t) => {
   const f = await startBridge(t, { list: async () => { throw new Error('session database unavailable') } })
   const response = await f.request({ headers: { 'x-dsh-bridge-token': f.config.token } })
@@ -332,11 +427,12 @@ test('buildStatus reports listenError and only reports ready after listening', a
   t.after(() => new Promise(resolve => occupied.close(resolve)))
   const port = occupied.address().port
   const bridge = createBridge({
-    token: TOKEN(), sessionId: SESSION_ID, port, maxBodyBytes: 1000, allowedOrigins: [EXTENSION_ORIGIN],
+    token: TOKEN(), port, maxBodyBytes: 1000, allowedOrigins: [EXTENSION_ORIGIN],
   }, {
     sessionController: { list: async () => ({ items: [{ sessionId: SESSION_ID, title: 'Test' }] }), prompt: async () => ({ ok: true }) },
     workspaceRegistry: { archivedSessionIds: [] },
   })
+  bridge.reportActiveSession(SESSION_ID)
 
   const pending = bridge.start()
   assert.equal(bridge.state.listening, false)
@@ -352,11 +448,12 @@ test('buildStatus reports listenError and only reports ready after listening', a
 
   const free = await freePort()
   const healthy = createBridge({
-    token: TOKEN(), sessionId: SESSION_ID, port: free, maxBodyBytes: 1000, allowedOrigins: [EXTENSION_ORIGIN],
+    token: TOKEN(), port: free, maxBodyBytes: 1000, allowedOrigins: [EXTENSION_ORIGIN],
   }, {
     sessionController: { list: async () => ({ items: [{ sessionId: SESSION_ID, title: 'Test' }] }), prompt: async () => ({ ok: true }) },
     workspaceRegistry: { archivedSessionIds: [] },
   })
+  healthy.reportActiveSession(SESSION_ID)
   t.after(async () => { await healthy.stop() })
   const starting = healthy.start()
   assert.equal(healthy.state.listening, false)
