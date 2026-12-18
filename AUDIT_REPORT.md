@@ -207,14 +207,81 @@ ZIP/`.sha256`, `*.log`, `*.bak`, дубликаты README, устаревшие
 
 ### SHA-256-срез после упаковки и очистки (2026-12-18)
 
-Все 45 файлов из git-дерева этого среза, кроме самого `AUDIT_REPORT.md`
-(самоописание), включая `dist/`, ZIP и sidecar. Снимок снят до финального
-commit; проверьте `git rev-parse v1.4.0-macos-final-dist^{commit}`.
+**Исторический срез:** все 45 файлов из git-дерева этого среза, кроме самого
+`AUDIT_REPORT.md` (самоописание), включая `dist/`, ZIP и sidecar. Снимок снят до
+финального commit `v1.4.0-macos-final-dist`; ZIP и sidecar ниже уже вынесены из
+Git — актуальный срез в конце раздела.
 
 ```text
 b0847c87cadf84cfc69e87e0ed2a3ecdc7b723d69625433a91a93c56b384412a  .gitignore
 4bac1feeaacb660117e13b3685ca7e493cfcda6c8f32a7359e2c29abc9f8feaa  ChatDeepSeek-Harness-bridge-v1.4.0.zip
 97a4b0e346bfb2ce6f6c84ab11270c98ab6c8f176b165ece2a1de6bc9932b9e1  ChatDeepSeek-Harness-bridge-v1.4.0.zip.sha256
+80f633408af494404fee5aa367346e707ffab54fa1983666cc98f2d81fcfe146  README.md
+095e6df9ef7693e6f6fdbbc2e0457251a54f04295957e21969d4212c1b1eaaae  chrome-extension/background.js
+94334775633d67c47461d3ec3fe8ee9b9d746ad408e7dc052532857d30bf0ea5  chrome-extension/config.js
+7fecc43bb00859704f039d8ea696aaa5d9f01e4942095ac8c1898931a2ef4517  chrome-extension/content.js
+7894a20e9b8fd9b4cf4d7c0b19cd3fa00c2e59d86ef6d4304b2b559243ef499b  chrome-extension/manifest.json
+77e6bc2b39d3338b8c313f26d3e120f82b9abee8fd3a8e52901a1b2e34e6b98e  chrome-extension/options.html
+f0ebccf06e7d3af20a4b4111bb09fb9715149d0aed7d2f92b6e84efd938d2b8f  chrome-extension/options.js
+b22fb9c175fada843912c9b1655a645b96d3f083c668b36177fb5f3689f0c0ea  chrome-extension/settings.js
+9c627c7f791fbe55b1a0400c6c6f9f1b3d42cac8047bc4f77d0754de5d41ff07  dist/README-INSTALL.md
+095e6df9ef7693e6f6fdbbc2e0457251a54f04295957e21969d4212c1b1eaaae  dist/chrome-extension/background.js
+94334775633d67c47461d3ec3fe8ee9b9d746ad408e7dc052532857d30bf0ea5  dist/chrome-extension/config.js
+7fecc43bb00859704f039d8ea696aaa5d9f01e4942095ac8c1898931a2ef4517  dist/chrome-extension/content.js
+7894a20e9b8fd9b4cf4d7c0b19cd3fa00c2e59d86ef6d4304b2b559243ef499b  dist/chrome-extension/manifest.json
+77e6bc2b39d3338b8c313f26d3e120f82b9abee8fd3a8e52901a1b2e34e6b98e  dist/chrome-extension/options.html
+f0ebccf06e7d3af20a4b4111bb09fb9715149d0aed7d2f92b6e84efd938d2b8f  dist/chrome-extension/options.js
+b22fb9c175fada843912c9b1655a645b96d3f083c668b36177fb5f3689f0c0ea  dist/chrome-extension/settings.js
+ed3f5cbf36255a30e95e6fa5a02efd92b27f85c5910872bfc2e438067412b6ff  dist/dsh-chatdeepseek-bridge/README.md
+9e90d70db0a1af05cabe163702ea0b07c6a2662aefd6054a35d3db700df9dc4d  dist/dsh-chatdeepseek-bridge/cordis.patch.example.yml
+2bdd3606954213c1433daf03e36c47620aa72bb03a1c17852bad1ad67d841a7f  dist/dsh-chatdeepseek-bridge/icon.svg
+3c922b9fc9bc6ae5ef84309627ad75a7cabe1cb967027b49bb75673111cd446b  dist/dsh-chatdeepseek-bridge/index.js
+350b74b83af6b4c0302f0c6a7c952786fb260b89ab9150239aaf5c47b8191fce  dist/dsh-chatdeepseek-bridge/locale/en.json
+42225abc85b326419cdff3ab278dc95e09553aff33637577f0b8f5ad72b1d172  dist/dsh-chatdeepseek-bridge/locale/ru.json
+cee4a48c588a1eef1c79d260bbe4829da1f9ad9d9647e2acb954670b5fb89fe9  dist/dsh-chatdeepseek-bridge/package.json
+d5036e80758cb61e0353a7225c9f47f92a782a62c3791972b3efd7ca03556cba  dist/install.sh
+4468caa6e029fc1dc3d363f126d1cab9c00abc16595910bdb672395aabc55f5a  dist/uninstall.sh
+ed3f5cbf36255a30e95e6fa5a02efd92b27f85c5910872bfc2e438067412b6ff  dsh-chatdeepseek-bridge/README.md
+0aaddc104596af4712b0a2d419ab234066ccf31242501c4f5b8ff110e04cdded  dsh-chatdeepseek-bridge/cordis.patch.example.yml
+2bdd3606954213c1433daf03e36c47620aa72bb03a1c17852bad1ad67d841a7f  dsh-chatdeepseek-bridge/icon.svg
+3c922b9fc9bc6ae5ef84309627ad75a7cabe1cb967027b49bb75673111cd446b  dsh-chatdeepseek-bridge/index.js
+350b74b83af6b4c0302f0c6a7c952786fb260b89ab9150239aaf5c47b8191fce  dsh-chatdeepseek-bridge/locale/en.json
+42225abc85b326419cdff3ab278dc95e09553aff33637577f0b8f5ad72b1d172  dsh-chatdeepseek-bridge/locale/ru.json
+cee4a48c588a1eef1c79d260bbe4829da1f9ad9d9647e2acb954670b5fb89fe9  dsh-chatdeepseek-bridge/package.json
+2468a7cba0b4e20924796882eeb936403459a381b30ce4737a83a530a28be06f  package.json
+9b29798af9768a282bbf2719e52379dd76528dffffb205772c21cd099ee15326  pnpm-lock.yaml
+d28efb45716cc1d12abe71018637e9c0af085055e305f37a027ec2c5a991fc46  scripts/html-fixtures/last-answer.html
+cd1e98c89d2459159df728cd904a4a8652dad451e05d92060744e2159f09a3ce  scripts/html-fixtures/last-request.html
+e51a0012a42a7504e00b4340b506e20579e3f1439a447847966e47f7c224b31b  scripts/html-fixtures/selection.html
+28e8ebb38d0a071389fccda83a2947bde36413f987b5f69b427394bc8339128f  scripts/html-fixtures/whole-dialog.html
+540c7f7ada6409a4bd039db9ea8dc59b1dba68dda9e42715e8d9f3b0218ae81a  scripts/test.sh
+67a342f3e0636c8bdd629428c526625c99de6d53bc647735d0c1d3be38effeec  tests/bridge.test.mjs
+d19016a85a110234eac975b7adc7ebb0dd4ced1ba5f723fa6ece3c19f7af4870  tests/content.test.mjs
+1d89de27517e3df97d02ff2dad65e787f5730a90f3d34baf379cdb75bd024f6f  tests/settings.test.mjs
+```
+
+### Вынос ZIP и sidecar из Git в GitHub Release (2026-12-18)
+
+ZIP и sidecar вынесены из индекса Git командой `git rm --cached` и перенесены в
+`releases/`: `.gitignore` теперь содержит `*.zip`, `*.zip.sha256` и `releases/`.
+Сами артефакты не изменены: SHA-256 ZIP —
+`4bac1feeaacb660117e13b3685ca7e493cfcda6c8f32a7359e2c29abc9f8feaa`, SHA-256
+sidecar — `97a4b0e346bfb2ce6f6c84ab11270c98ab6c8f176b165ece2a1de6bc9932b9e1`.
+Они приложены к черновому GitHub Release тега `v1.4.0-macos-final-dist2` в
+приватном репозитории `matelumatik-web/chatdeepseek-harness-bridge` и в
+git-дереве отсутствуют. Контрольный прогон `./scripts/test.sh` после переноса —
+**27/27**, fail 0. Исходники, `dist/`, тесты, скрипты и README не изменялись
+(кроме этого аудита и `.gitignore`). Корневой `README.md` на ZIP не ссылается;
+`dist/README-INSTALL.md` описывает только распаковку скачанного ассета.
+
+### SHA-256-срез после выноса артефактов в Release (2026-12-18)
+
+Все 43 файла из git-дерева этого среза, кроме самого `AUDIT_REPORT.md`
+(самоописание). ZIP и sidecar в него не входят. Снимок снят до финального
+commit; проверьте `git rev-parse v1.4.0-macos-final-dist2^{commit}`.
+
+```text
+0af42a12e8d31af2458df594ed7b96df045ea740760d987dbb82311e880a39ba  .gitignore
 80f633408af494404fee5aa367346e707ffab54fa1983666cc98f2d81fcfe146  README.md
 095e6df9ef7693e6f6fdbbc2e0457251a54f04295957e21969d4212c1b1eaaae  chrome-extension/background.js
 94334775633d67c47461d3ec3fe8ee9b9d746ad408e7dc052532857d30bf0ea5  chrome-extension/config.js
