@@ -407,9 +407,7 @@
     const status = await sendMessage({ type: 'dsb/status' })
     if (sequence !== connectionSequence) return
     if (status.ready) {
-      const session = status.session || {}
-      const sessionLabel = session.title || session.id || 'целевая сессия'
-      setConnection(`✓ Связь с Harness есть · сессия «${sessionLabel}»`, 'ok')
+      setConnection('✓ Связь с Harness есть', 'ok')
       connectionState = 'ok'
       accessEl.hidden = true
     } else if (typeof status.ready === 'boolean') {
