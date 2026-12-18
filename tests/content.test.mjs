@@ -183,6 +183,9 @@ test('the shadow root is closed and page-like synthetic clicks cannot submit', a
   assert.equal(h.root.host, h.host)
 
   const { textArea } = await h.openPanel()
+  assert.equal(h.byId('dsb-conn').textContent, '✓ Связь с Harness есть')
+  assert.doesNotMatch(h.byId('dsb-conn').textContent, /Test session|session-test/,
+    'ready status must not reveal the target session title or ID')
   assert.equal(h.byId('dsb-mode').value, 'answer')
   assert.match(textArea.value, /Последний ответ DeepSeek/)
   assert.match(h.byId('dsb-meta').textContent, /Последний ответ DeepSeek/)
