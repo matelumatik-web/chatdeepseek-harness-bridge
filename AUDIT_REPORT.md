@@ -6,7 +6,7 @@
 
 **Статус документа.** Это описание системы, подготовленное по исходникам и наблюдаемому состоянию стенда, а не заключение независимого аудитора. Динамические проверки ниже были только читающими (GET/OPTIONS); `handoff` и `activate` в этом проходе не вызывались.
 
-> **Исторический срез.** Основной текст ниже описывает состояние до доработки 2026-12-16 (плагин 1.2.0 / расширение 1.7.0) и сохранён как история аудита. Актуальный итог после P1–P3, R-05, R-09, live handoff и заморозки macOS — в разделе [«После P1–P3»](#после-p1p3) ниже; текущие версии — 1.4.0 / 1.9.0.
+> **Исторический срез.** Основной текст ниже описывает состояние до доработки 2026-12-16 (плагин 1.2.0 / расширение 1.7.0) и сохранён как история аудита. Актуальный итог после P1–P3, R-05, R-09, live handoff и заморозки macOS — в разделе [«После P1–P3»](#после-p1p3) ниже; текущие версии — 1.4.0 / 1.9.0. Готовый дистрибутив и очистка — в разделе [«Упаковка и очистка»](#упаковка-и-очистка).
 
 | Параметр среза | Значение |
 | --- | --- |
@@ -101,6 +101,9 @@ tamper-evident хранилище и более длинная история д
 Снимок снят после правок документации и до финального commit; проверьте
 `git rev-parse v1.4.0-macos-final^{commit}`.
 
+Это срез до упаковки. Актуальный срез после упаковки и очистки — в разделе
+[«Упаковка и очистка»](#упаковка-и-очистка) ниже.
+
 ```text
 b0847c87cadf84cfc69e87e0ed2a3ecdc7b723d69625433a91a93c56b384412a  .gitignore
 80f633408af494404fee5aa367346e707ffab54fa1983666cc98f2d81fcfe146  README.md
@@ -111,6 +114,132 @@ b0847c87cadf84cfc69e87e0ed2a3ecdc7b723d69625433a91a93c56b384412a  .gitignore
 77e6bc2b39d3338b8c313f26d3e120f82b9abee8fd3a8e52901a1b2e34e6b98e  chrome-extension/options.html
 f0ebccf06e7d3af20a4b4111bb09fb9715149d0aed7d2f92b6e84efd938d2b8f  chrome-extension/options.js
 b22fb9c175fada843912c9b1655a645b96d3f083c668b36177fb5f3689f0c0ea  chrome-extension/settings.js
+ed3f5cbf36255a30e95e6fa5a02efd92b27f85c5910872bfc2e438067412b6ff  dsh-chatdeepseek-bridge/README.md
+0aaddc104596af4712b0a2d419ab234066ccf31242501c4f5b8ff110e04cdded  dsh-chatdeepseek-bridge/cordis.patch.example.yml
+2bdd3606954213c1433daf03e36c47620aa72bb03a1c17852bad1ad67d841a7f  dsh-chatdeepseek-bridge/icon.svg
+3c922b9fc9bc6ae5ef84309627ad75a7cabe1cb967027b49bb75673111cd446b  dsh-chatdeepseek-bridge/index.js
+350b74b83af6b4c0302f0c6a7c952786fb260b89ab9150239aaf5c47b8191fce  dsh-chatdeepseek-bridge/locale/en.json
+42225abc85b326419cdff3ab278dc95e09553aff33637577f0b8f5ad72b1d172  dsh-chatdeepseek-bridge/locale/ru.json
+cee4a48c588a1eef1c79d260bbe4829da1f9ad9d9647e2acb954670b5fb89fe9  dsh-chatdeepseek-bridge/package.json
+2468a7cba0b4e20924796882eeb936403459a381b30ce4737a83a530a28be06f  package.json
+9b29798af9768a282bbf2719e52379dd76528dffffb205772c21cd099ee15326  pnpm-lock.yaml
+d28efb45716cc1d12abe71018637e9c0af085055e305f37a027ec2c5a991fc46  scripts/html-fixtures/last-answer.html
+cd1e98c89d2459159df728cd904a4a8652dad451e05d92060744e2159f09a3ce  scripts/html-fixtures/last-request.html
+e51a0012a42a7504e00b4340b506e20579e3f1439a447847966e47f7c224b31b  scripts/html-fixtures/selection.html
+28e8ebb38d0a071389fccda83a2947bde36413f987b5f69b427394bc8339128f  scripts/html-fixtures/whole-dialog.html
+540c7f7ada6409a4bd039db9ea8dc59b1dba68dda9e42715e8d9f3b0218ae81a  scripts/test.sh
+67a342f3e0636c8bdd629428c526625c99de6d53bc647735d0c1d3be38effeec  tests/bridge.test.mjs
+d19016a85a110234eac975b7adc7ebb0dd4ced1ba5f723fa6ece3c19f7af4870  tests/content.test.mjs
+1d89de27517e3df97d02ff2dad65e787f5730a90f3d34baf379cdb75bd024f6f  tests/settings.test.mjs
+```
+
+---
+
+## Упаковка и очистка
+
+**Вариант A — 2026-12-18, после заморозки `v1.4.0-macos-final`.** Собран автономный
+дистрибутив; живые секреты в него не входят. Очистка выполнена после проверки
+зависимостей и без изменения исходников, тестов или истории git.
+
+| Параметр | Значение |
+| --- | --- |
+| Каталог сборки | `dist/` — 17 файлов |
+| ZIP | `ChatDeepSeek-Harness-bridge-v1.4.0.zip` — 32 776 байт |
+| SHA-256 ZIP | `4bac1feeaacb660117e13b3685ca7e493cfcda6c8f32a7359e2c29abc9f8feaa` |
+| Sidecar | `ChatDeepSeek-Harness-bridge-v1.4.0.zip.sha256`; `shasum -a 256 -c` → OK |
+| Тесты | после восстановления `jsdom` из lockfile: `./scripts/test.sh` → **27/27**, fail 0 |
+| Baseline | тег `v1.4.0-macos-final-dist`; worktree чистый; commit — в git |
+
+**Что создано.** `dist/` содержит `install.sh`, `uninstall.sh`,
+`README-INSTALL.md`, `chrome-extension/` (7 файлов) и
+`dsh-chatdeepseek-bridge/` (7 файлов: `index.js`, `package.json`, `icon.svg`,
+`README.md`, два locale-файла и безопасный `cordis.patch.example.yml`).
+`install.sh` проверяет `node`/`dsh`, копирует плагин в
+`~/dsh-chatdeepseek-bridge`, при первом запуске создаёт там `cordis.patch.yml`
+из шаблона и останавливается с кодом 2 до заполнения плейсхолдеров. После
+заполнения он регистрирует плагин командой
+`dsh plugin --profile "${DSH_PROFILE:-desktop}" add "$STAGE"`; при её ошибке
+создаёт symlink
+`~/.dsh/profiles/<профиль>/node_modules/@local/dsh-chatdeepseek-bridge` и
+предупреждает, что это аварийный путь. В конце открывает
+`chrome://extensions/`. `uninstall.sh` пытается выполнить
+`dsh plugin ... remove`, снимает symlink, ведущий в staging, и удаляет
+`~/dsh-chatdeepseek-bridge`; расширение Chrome удаляется вручную.
+
+**Секреты.** В `dist/` и ZIP отсутствуют действующие `token`, `sessionId` и
+`allowedOrigins`: проверка по всем файлам и записям ZIP дала 0 совпадений.
+Живой `cordis.patch.yml` не копировался; в шаблоне только плейсхолдеры
+`REPLACE_WITH_...`, а `.gitignore`-секреты остались вне архива. Публичный
+`manifest.key` входит в расширение намеренно — он нужен для стабильного ID.
+
+**Проверки.** `bash -n dist/install.sh` и `bash -n dist/uninstall.sh` — OK. ZIP
+распакован во временный каталог: 17 файлов, `diff -rq` с `dist/` совпал, права
+`+x` на обоих скриптах сохранились. `install.sh` и `uninstall.sh` прогнаны в
+изолированном `HOME` с stub-`dsh`: первый запуск останавливается до регистрации,
+второй вызывает `dsh plugin add`, fallback создаёт symlink, `uninstall.sh`
+снимает его и staging; `chrome://extensions` в этом smoke-тесте не открывался
+(`DSH_BRIDGE_NO_OPEN=1`). Живой профиль DSH и Chrome не изменялись.
+
+**Удалено:**
+
+- `node_modules/` — 1538 неотслеживаемых gitignored-файлов, 23 МиБ. Нужен только
+  тестам (`jsdom`), в `dist/` не входит. Для контрольного прогона временно
+  восстановлен командой `pnpm install --frozen-lockfile --offline`, после
+  `./scripts/test.sh` снова удалён; в файловом срезе его нет.
+- `dsh-chatdeepseek-bridge/scripts/` — пустой каталог; удалён через `rmdir`.
+- Временные каталоги распаковки и smoke-проверки в `/tmp` — удалены по завершении.
+
+**Не найдено в рабочем дереве** (поэтому не удалялось): `.DS_Store`, старые
+ZIP/`.sha256`, `*.log`, `*.bak`, дубликаты README, устаревшие скрипты и лишние
+пустые каталоги. `dsh-chatdeepseek-bridge/README.md` — отдельная документация
+пакета, не дубль корневого README; сохранён. `scripts/test.sh` с фикстурами,
+`AUDIT_REPORT.md`, `README.md`, исходники, git-история и теги не изменялись
+очисткой. Актуальная iCloud-копия перезаписана финальным срезом (без `.git` и
+`node_modules`, с новым ZIP и `.sha256`).
+
+**Что осталось проверить.** Реальный запуск `dist/install.sh` против рабочего
+профиля DSH с настоящими `dsh`/`pnpm` и загрузка unpacked Chrome здесь не
+выполнялись (проверен только изолированный stub и синтаксис). Fallback-symlink
+не регистрирует пакет в профиле автоматически — после его срабатывания нужно
+устранить ошибку CLI и повторить установку. R-05 остаётся CSS-эвристикой с
+лимитом 15 проходов; отдельное tamper-evident хранилище аудита, Windows/Linux
+и подпись/нотаризация P4 — вне этой заморозки.
+
+### SHA-256-срез после упаковки и очистки (2026-12-18)
+
+Все 45 файлов из git-дерева этого среза, кроме самого `AUDIT_REPORT.md`
+(самоописание), включая `dist/`, ZIP и sidecar. Снимок снят до финального
+commit; проверьте `git rev-parse v1.4.0-macos-final-dist^{commit}`.
+
+```text
+b0847c87cadf84cfc69e87e0ed2a3ecdc7b723d69625433a91a93c56b384412a  .gitignore
+4bac1feeaacb660117e13b3685ca7e493cfcda6c8f32a7359e2c29abc9f8feaa  ChatDeepSeek-Harness-bridge-v1.4.0.zip
+97a4b0e346bfb2ce6f6c84ab11270c98ab6c8f176b165ece2a1de6bc9932b9e1  ChatDeepSeek-Harness-bridge-v1.4.0.zip.sha256
+80f633408af494404fee5aa367346e707ffab54fa1983666cc98f2d81fcfe146  README.md
+095e6df9ef7693e6f6fdbbc2e0457251a54f04295957e21969d4212c1b1eaaae  chrome-extension/background.js
+94334775633d67c47461d3ec3fe8ee9b9d746ad408e7dc052532857d30bf0ea5  chrome-extension/config.js
+7fecc43bb00859704f039d8ea696aaa5d9f01e4942095ac8c1898931a2ef4517  chrome-extension/content.js
+7894a20e9b8fd9b4cf4d7c0b19cd3fa00c2e59d86ef6d4304b2b559243ef499b  chrome-extension/manifest.json
+77e6bc2b39d3338b8c313f26d3e120f82b9abee8fd3a8e52901a1b2e34e6b98e  chrome-extension/options.html
+f0ebccf06e7d3af20a4b4111bb09fb9715149d0aed7d2f92b6e84efd938d2b8f  chrome-extension/options.js
+b22fb9c175fada843912c9b1655a645b96d3f083c668b36177fb5f3689f0c0ea  chrome-extension/settings.js
+9c627c7f791fbe55b1a0400c6c6f9f1b3d42cac8047bc4f77d0754de5d41ff07  dist/README-INSTALL.md
+095e6df9ef7693e6f6fdbbc2e0457251a54f04295957e21969d4212c1b1eaaae  dist/chrome-extension/background.js
+94334775633d67c47461d3ec3fe8ee9b9d746ad408e7dc052532857d30bf0ea5  dist/chrome-extension/config.js
+7fecc43bb00859704f039d8ea696aaa5d9f01e4942095ac8c1898931a2ef4517  dist/chrome-extension/content.js
+7894a20e9b8fd9b4cf4d7c0b19cd3fa00c2e59d86ef6d4304b2b559243ef499b  dist/chrome-extension/manifest.json
+77e6bc2b39d3338b8c313f26d3e120f82b9abee8fd3a8e52901a1b2e34e6b98e  dist/chrome-extension/options.html
+f0ebccf06e7d3af20a4b4111bb09fb9715149d0aed7d2f92b6e84efd938d2b8f  dist/chrome-extension/options.js
+b22fb9c175fada843912c9b1655a645b96d3f083c668b36177fb5f3689f0c0ea  dist/chrome-extension/settings.js
+ed3f5cbf36255a30e95e6fa5a02efd92b27f85c5910872bfc2e438067412b6ff  dist/dsh-chatdeepseek-bridge/README.md
+9e90d70db0a1af05cabe163702ea0b07c6a2662aefd6054a35d3db700df9dc4d  dist/dsh-chatdeepseek-bridge/cordis.patch.example.yml
+2bdd3606954213c1433daf03e36c47620aa72bb03a1c17852bad1ad67d841a7f  dist/dsh-chatdeepseek-bridge/icon.svg
+3c922b9fc9bc6ae5ef84309627ad75a7cabe1cb967027b49bb75673111cd446b  dist/dsh-chatdeepseek-bridge/index.js
+350b74b83af6b4c0302f0c6a7c952786fb260b89ab9150239aaf5c47b8191fce  dist/dsh-chatdeepseek-bridge/locale/en.json
+42225abc85b326419cdff3ab278dc95e09553aff33637577f0b8f5ad72b1d172  dist/dsh-chatdeepseek-bridge/locale/ru.json
+cee4a48c588a1eef1c79d260bbe4829da1f9ad9d9647e2acb954670b5fb89fe9  dist/dsh-chatdeepseek-bridge/package.json
+d5036e80758cb61e0353a7225c9f47f92a782a62c3791972b3efd7ca03556cba  dist/install.sh
+4468caa6e029fc1dc3d363f126d1cab9c00abc16595910bdb672395aabc55f5a  dist/uninstall.sh
 ed3f5cbf36255a30e95e6fa5a02efd92b27f85c5910872bfc2e438067412b6ff  dsh-chatdeepseek-bridge/README.md
 0aaddc104596af4712b0a2d419ab234066ccf31242501c4f5b8ff110e04cdded  dsh-chatdeepseek-bridge/cordis.patch.example.yml
 2bdd3606954213c1433daf03e36c47620aa72bb03a1c17852bad1ad67d841a7f  dsh-chatdeepseek-bridge/icon.svg
