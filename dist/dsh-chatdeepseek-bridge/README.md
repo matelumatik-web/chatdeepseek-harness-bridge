@@ -89,4 +89,4 @@ From the repository root run `./scripts/test.sh` (or `npm test` when Node is in
 PATH). The suite starts real loopback servers for the HTTP cases and uses jsdom
 fixtures for Shadow DOM, `isTrusted`, `.ds-message` / `.ds-virtual-list` extraction
 and the audit log; HTML fixtures live in `../scripts/html-fixtures/`. The suite has
-27 passing tests on the frozen 1.4.0 / 1.9.0 slice.
+27 passing tests on the frozen 1.4.0 / 1.9.1 slice.
