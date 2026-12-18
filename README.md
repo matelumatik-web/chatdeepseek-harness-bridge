@@ -47,7 +47,9 @@ DSH host-плагин: 127.0.0.1:52723
 ### Требования
 
 - macOS и Google Chrome;
-- Node.js и команда `dsh` в `PATH`; для `dsh plugin add` также нужен `pnpm`;
+- Node.js `^22.19.0` или `>=24`;
+- DeepSeek Harness `>=0.3.0-rc.1` и команда `dsh` в `PATH`; для `dsh plugin add`
+  также нужен `pnpm`;
 - инициализированный профиль DSH (по умолчанию `desktop`) и существующая
   неархивная сессия, в которую будут приходить запросы.
 
@@ -64,7 +66,7 @@ cd chatdeepseek-harness-bridge
 ```
 
 Можно скачать ZIP и `.zip.sha256` из [релиза
-v1.4.0-macos-final-dist2](https://github.com/matelumatik-web/chatdeepseek-harness-bridge/releases/tag/v1.4.0-macos-final-dist2),
+v1.4.0-macos-final-dist3](https://github.com/matelumatik-web/chatdeepseek-harness-bridge/releases/tag/v1.4.0-macos-final-dist3),
 проверить контрольную сумму и распаковать архив. В ZIP тот же установщик лежит в
 корне — запустите `./install.sh` из распакованного каталога.
 
